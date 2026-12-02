@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseAdmin } from '@/lib/supabase/admin'
-import { getStaffAccess } from '@/lib/access'
+import { getStaffAccess, canEditDailyStaffing } from '@/lib/access'
 
 function validDate(value:string|null){ return Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value)) }
 
 export async function GET(req:NextRequest){
   const access=await getStaffAccess()
-  if(!access || access.roleName!=='Owner') return NextResponse.json({error:'Forbidden'},{status:403})
+  if(!canEditDailyStaffing(access)) return NextResponse.json({error:'Forbidden'},{status:403})
   const date=req.nextUrl.searchParams.get('date')
   if(!validDate(date)) return NextResponse.json({error:'Invalid date'},{status:400})
 
@@ -39,7 +39,7 @@ export async function GET(req:NextRequest){
 
 export async function POST(req:NextRequest){
   const access=await getStaffAccess()
-  if(!access || access.roleName!=='Owner') return NextResponse.json({error:'Forbidden'},{status:403})
+  if(!canEditDailyStaffing(access) || access?.isPreviewMode) return NextResponse.json({error:'Forbidden'},{status:403})
 
   const body=await req.json().catch(()=>({}))
   const date=String(body.date||'')
