@@ -145,13 +145,18 @@ function hasAnyCapability(access:StaffAccess, keys:string[]) {
   return keys.some(key => access.capabilities.includes(key))
 }
 
+// Explicit per-person scheduling delegation does not grant owner administration.
+export function canEditDailyStaffing(access:StaffAccess|null) {
+  return Boolean(access && (access.roleName==='Owner' || (access.roleName==='Manager' && access.moduleOverrides.staff===true)))
+}
+
 export function isModuleAllowedForAccess(access:StaffAccess, module:any) {
   if (!module || module.active === false || module.enabled === false) return false
 
   const key = String(module.module_key || '')
 
   if (key === 'staff') {
-    return access.roleName === 'Owner' && !access.isPreviewMode
+    return canEditDailyStaffing(access)
   }
 
   // The Assignments screen performs manager-only writes. A Hospitality
