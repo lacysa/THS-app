@@ -633,7 +633,10 @@ export async function POST(req:NextRequest){
       // A missing reservation is only suspect after the manager confirms that
       // the uploaded PMS report covers the complete date interval.
       const completeCoverage=body.confirmCompleteCoverage===true
-      const candidates=completeCoverage?await missingFromReport(admin,rows,start,reportEnd):[]
+      // Reconcile against every booking the PMS actually reported, including
+      // rows the manager excluded from this particular import.
+      const reportRows=Array.isArray(body.reservations)?body.reservations:rows
+      const candidates=completeCoverage?await missingFromReport(admin,reportRows,start,reportEnd):[]
       const saveResult=await admin.from('reservation_stays').upsert(payloads,{onConflict:'reservation_key'}).select('*')
       if(saveResult.error) throw new Error(saveResult.error.message)
       const saved=saveResult.data||[]
