@@ -130,6 +130,16 @@ function headerSchema(cells:string[]){
   }
 }
 
+// The PMS selection criteria define the Arrival Report's actual scope.
+// Guest checkout dates must never expand this window.
+function pmsReportDateRange(source:string){
+ const text=String(source||'').replace(/\u00a0/g,' ').replace(/\s+/g,' ')
+ const criteria=text.match(/Date\s*>=?\s*(\d{1,2}[\/-]\d{1,2}[\/-]20\d{2})\s*AND\s*Date\s*<=?\s*(\d{1,2}[\/-]\d{1,2}[\/-]20\d{2})/i)
+ const start=criteria?isoFromUsDate(criteria[1]):null
+ const end=criteria?isoFromUsDate(criteria[2]):null
+ return start&&end&&start<=end?{start,end}:{start:null,end:null}
+}
+
 function parsePmsTableHtml(html:string,roomNames:string[]){
   const doc=new DOMParser().parseFromString(html,'text/html')
   const tables=Array.from(doc.querySelectorAll('table'))
@@ -470,10 +480,10 @@ export default function ReservationSyncBoard(){
     }
   }
 
-  async function previewStructured(structured:any[],name='PMS Arrival Report'){
+  async function previewStructured(structured:any[],name='PMS Arrival Report',reportRange:{start:string|null;end:string|null}={start:null,end:null}){
     setBusy(true); setError(''); setSuccess(''); setRows([]);setMissing([]);setConfirmCoverage(false); setProgress('Comparing copied PMS data…'); setPct(82)
     try{
-      const r=await fetch('/api/reservation-sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'previewStructured',reservations:structured,fileName:name})})
+      const r=await fetch('/api/reservation-sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'previewStructured',reservations:structured,fileName:name,reportStartDate:reportRange.start,reportEndDate:reportRange.end})})
       const d=await r.json().catch(()=>({}))
       if(!r.ok) throw new Error(d.error||'Could not preview copied PMS data.')
       setRows(d.reservations||[]);setMissing(d.missing||[]); setReportStart(d.reportStartDate||null); setReportEnd(d.reportEndDate||null); setWarnings(d.warnings||[]); setSourceName(name)
@@ -488,10 +498,15 @@ export default function ReservationSyncBoard(){
       if(!navigator.clipboard?.read) throw new Error('Clipboard access is unavailable in this browser. Use Chrome or Edge, copy the PMS report page, then try again.')
       const items=await navigator.clipboard.read()
       let html=''
-      for(const item of items){ if(!html && item.types.includes('text/html')) html=await (await item.getType('text/html')).text() }
+      let plain=''
+      for(const item of items){
+        if(!html && item.types.includes('text/html')) html=await (await item.getType('text/html')).text()
+        if(!plain && item.types.includes('text/plain')) plain=await (await item.getType('text/plain')).text()
+      }
       if(!html) throw new Error('The clipboard does not contain the Arrival Report table as formatted HTML. On the PMS report page, press Cmd+A then Cmd+C and try again.')
       const structured=parsePmsTableHtml(html,rooms.map(room=>room.name))
-      await previewStructured(structured,'PMS Arrival Report (copied)')
+      const reportRange=pmsReportDateRange(plain||new DOMParser().parseFromString(html,'text/html').body.textContent||'')
+      await previewStructured(structured,'PMS Arrival Report (copied)',reportRange)
     }catch(e:any){ setError(e?.message||'Could not paste the PMS Arrival Report.') }
   }
 
