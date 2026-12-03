@@ -29,6 +29,7 @@ export default function ReservationCalendar({serviceDate}:{serviceDate:string}){
   const [cardsError,setCardsError]=useState('')
   const [removeTarget,setRemoveTarget]=useState<{id:string;guest:string;room:string;arrival:string;departure:string}|null>(null)
   const [removeBusy,setRemoveBusy]=useState(false)
+  const [dismissBusy,setDismissBusy]=useState('')
   const [removeError,setRemoveError]=useState('')
   const pressTimer=useRef<ReturnType<typeof setTimeout>|null>(null)
   const pressStart=useRef<{x:number;y:number}|null>(null)
@@ -41,6 +42,17 @@ export default function ReservationCalendar({serviceDate}:{serviceDate:string}){
     if(!data?.canRemove)return
     setRemoveError('')
     setRemoveTarget({id:bar.reservationId,guest:bar.guest,room,arrival:bar.arrival,departure:bar.departure})
+  }
+  async function dismissPossibleCancellation(id:string){
+    if(dismissBusy)return
+    setDismissBusy(id);setRemoveError('')
+    try{
+      const response=await fetch('/api/reservations/possible-cancellation',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id,action:'dismiss'})})
+      const result=await response.json().catch(()=>({}))
+      if(!response.ok)throw new Error(result.error||'Could not clear warning')
+      setReload(n=>n+1)
+    }catch(error:any){setRemoveError(String(error?.message||error))}
+    finally{setDismissBusy('')}
   }
   async function removeReservation(){
     if(!removeTarget||removeBusy)return
@@ -130,10 +142,14 @@ export default function ReservationCalendar({serviceDate}:{serviceDate:string}){
     {Boolean(data?.possibleCancellations?.length)&&<section style={{border:'1px solid #e7b6a8',borderRadius:12,padding:14,margin:'10px 0',background:'#fff8f5'}} aria-label="Possible cancellations">
       <strong style={{color:'#9d4334'}}>Possible cancellations · {data!.possibleCancellations!.length}</strong>
       <p style={{margin:'6px 0 12px',fontSize:13}}>These reservations were missing from a PMS report confirmed as complete. Verify in Innkeepers Advantage before removing them from THS Ops.</p>
+      {removeError&&<p role="alert" style={{color:'#a4382e'}}>{removeError}</p>}
       <div style={{display:'grid',gap:8}}>
        {data!.possibleCancellations!.map(item=><div key={item.id} style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,flexWrap:'wrap',border:'1px solid #efd3c8',background:'#fff',padding:10,borderRadius:9}}>
         <span style={{fontSize:13}}><strong>{item.guest}</strong> · {item.room||'Room not assigned'} · {item.arrival} → {item.departure} · #{item.reservationNumber||'—'}</span>
-        {data!.canRemove&&<button type="button" style={{border:'1px solid #d8aaa0',borderRadius:8,padding:'7px 10px',background:'#fff',color:'#914034',fontWeight:700}} onClick={()=>{setRemoveError('');setRemoveTarget({id:item.id,guest:item.guest,room:item.room,arrival:item.arrival,departure:item.departure})}}>Review / remove</button>}
+        {data!.canRemove&&<div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
+          <button type="button" disabled={Boolean(dismissBusy)} style={{border:'1px solid #c3d4d9',borderRadius:8,padding:'7px 10px',background:'#fff',color:'#31566c',fontWeight:700}} onClick={()=>void dismissPossibleCancellation(item.id)}>{dismissBusy===item.id?'Clearing…':'Keep · false alarm'}</button>
+          <button type="button" style={{border:'1px solid #d8aaa0',borderRadius:8,padding:'7px 10px',background:'#fff',color:'#914034',fontWeight:700}} onClick={()=>{setRemoveError('');setRemoveTarget({id:item.id,guest:item.guest,room:item.room,arrival:item.arrival,departure:item.departure})}}>Review / remove</button>
+         </div>}
        </div>)}
       </div>
      </section>}
