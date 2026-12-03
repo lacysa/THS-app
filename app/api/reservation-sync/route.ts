@@ -296,8 +296,10 @@ async function syncPackages(admin:any,stays:any[],packages:any[]){
     // before matching individual products to the catalog.
     const requested=raw.split(/;|\n|(?=\b\d+\s*[x×]\s*[A-Za-z])/).map(normal).filter(Boolean)
     for(const req of requested){
-      let match=catalog.find((pkg:any)=>pkg.norm===req)
-      if(!match) match=catalog.find((pkg:any)=>req.includes(pkg.norm)||pkg.norm.includes(req))
+      // Only exact catalog matches are safe. A bundle such as
+      // "Chocolate Dipped Strawberries & Prosecco" must NOT also match
+      // the shorter "Chocolate dipped Strawberries" product.
+      const match=catalog.find((pkg:any)=>pkg.norm===req)
       if(!match) continue
       inserts.push({
         service_date:stay.arrival_date,
