@@ -323,6 +323,27 @@ async function syncPackages(admin:any,stays:any[],packages:any[]){
   return unique.length
 }
 
+// Reconcile by stable PMS order number first: copied table keys can change if a
+// reservation moves rooms. Never infer a cancellation from a partial report.
+async function missingFromReport(admin:any,rows:any[],start:string|null,end:string|null){
+ if(!validDate(start)||!validDate(end)||start>=end)return []
+ const span=(Date.parse(end+'T12:00:00Z')-Date.parse(start+'T12:00:00Z'))/86400000
+ if(span>120)return []
+ const {data,error}=await admin.from('reservation_stays')
+  .select('id,reservation_key,reservation_number,guest_name,arrival_date,checkout_date,room_id,rooms(name),possible_cancellation_at')
+  .eq('active',true).lt('arrival_date',end).gt('checkout_date',start)
+  .order('arrival_date').limit(1500)
+ if(error)throw error
+ const keys=new Set(rows.map(r=>String(r.reservationKey||'').trim()).filter(Boolean))
+ const numbers=new Set(rows.map(r=>String(r.reservationNumber||'').trim()).filter(Boolean))
+ return (data||[]).filter((r:any)=>!keys.has(String(r.reservation_key||'').trim())&&
+  (!r.reservation_number||!numbers.has(String(r.reservation_number).trim())))
+  .map((r:any)=>({id:r.id,reservationKey:r.reservation_key,reservationNumber:r.reservation_number,
+   guestName:r.guest_name,arrivalDate:r.arrival_date,checkoutDate:r.checkout_date,
+   roomName:Array.isArray(r.rooms)?r.rooms[0]?.name:r.rooms?.name,
+   alreadyFlagged:Boolean(r.possible_cancellation_at)}))
+}
+
 export async function GET(req:NextRequest){
   const access=await getStaffAccess()
   if(!access) return NextResponse.json({error:'Unauthorized'},{status:401})
@@ -429,7 +450,8 @@ export async function POST(req:NextRequest){
       const reviewCount=compared.filter((row:any)=>row.needsReview).length
       if(reviewCount) warnings.push(String(reviewCount)+' reservation'+(reviewCount===1?'':'s')+' need review before import.')
 
-      return NextResponse.json({reportStartDate:starts[0]||null,reportEndDate:ends[ends.length-1]||null,warnings,reservations:compared})
+      const missing=await missingFromReport(admin,compared,starts[0]||null,ends[ends.length-1]||null)
+      return NextResponse.json({reportStartDate:starts[0]||null,reportEndDate:ends[ends.length-1]||null,warnings,reservations:compared,missing})
     }
     if(body?.action==='preview'){
       const pages=Array.isArray(body.pages)?body.pages.map(String):[]
@@ -484,7 +506,8 @@ export async function POST(req:NextRequest){
         reportStartDate:parsed.reportStartDate,
         reportEndDate:parsed.reportEndDate,
         warnings:parsed.warnings,
-        reservations
+        reservations,
+        missing:await missingFromReport(admin,reservations,parsed.reportStartDate||null,parsed.reportEndDate||null)
       })
     }
 
@@ -557,6 +580,8 @@ export async function POST(req:NextRequest){
         active:true,
         last_import_batch_id:batch.id,
         last_seen_at:now,
+        possible_cancellation_at:null,
+        possible_cancellation_batch_id:null,
         updated_at:now
       }))
 
@@ -580,9 +605,20 @@ export async function POST(req:NextRequest){
         }
       }
 
+      // A missing reservation is only suspect after the manager confirms that
+      // the uploaded PMS report covers the complete date interval.
+      const completeCoverage=body.confirmCompleteCoverage===true
+      const candidates=completeCoverage?await missingFromReport(admin,rows,start,reportEnd):[]
       const saveResult=await admin.from('reservation_stays').upsert(payloads,{onConflict:'reservation_key'}).select('*')
       if(saveResult.error) throw new Error(saveResult.error.message)
       const saved=saveResult.data||[]
+      if(candidates.length){
+        const ids=candidates.map((r:any)=>r.id)
+        const {error:flagError}=await admin.from('reservation_stays').update({
+          possible_cancellation_at:now,possible_cancellation_batch_id:batch.id
+        }).in('id',ids).eq('active',true)
+        if(flagError)throw flagError
+      }
 
       await rebuildDaily(admin,start,end,rooms)
       // Removed reservations stay inactive even when the same PMS report is imported.
@@ -597,7 +633,7 @@ export async function POST(req:NextRequest){
       }).eq('id',batch.id)
       if(finishResult.error) throw new Error(finishResult.error.message)
 
-      return NextResponse.json({ok:true,imported:saved.length,start,end,packageCount,batchId:batch.id})
+      return NextResponse.json({ok:true,imported:saved.length,start,end,packageCount,batchId:batch.id,possibleCancellations:candidates.length,coverageConfirmed:completeCoverage})
     }
 
     return NextResponse.json({error:'Unknown action'},{status:400})
