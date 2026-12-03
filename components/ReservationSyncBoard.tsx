@@ -317,6 +317,7 @@ export default function ReservationSyncBoard(){
   const [warnings,setWarnings]=useState<string[]>([])
   const [missing,setMissing]=useState<MissingReservation[]>([])
   const [confirmCoverage,setConfirmCoverage]=useState(false)
+  const [exactReportScope,setExactReportScope]=useState(false)
   const [missingBusy,setMissingBusy]=useState('')
   const [batches,setBatches]=useState<any[]>([])
   const [verification,setVerification]=useState<any>(null)
@@ -481,12 +482,12 @@ export default function ReservationSyncBoard(){
   }
 
   async function previewStructured(structured:any[],name='PMS Arrival Report',reportRange:{start:string|null;end:string|null}={start:null,end:null}){
-    setBusy(true); setError(''); setSuccess(''); setRows([]);setMissing([]);setConfirmCoverage(false); setProgress('Comparing copied PMS data…'); setPct(82)
+    setBusy(true); setError(''); setSuccess(''); setRows([]);setMissing([]);setConfirmCoverage(false);setExactReportScope(false); setProgress('Comparing copied PMS data…'); setPct(82)
     try{
       const r=await fetch('/api/reservation-sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'previewStructured',reservations:structured,fileName:name,reportStartDate:reportRange.start,reportEndDate:reportRange.end})})
       const d=await r.json().catch(()=>({}))
       if(!r.ok) throw new Error(d.error||'Could not preview copied PMS data.')
-      setRows(d.reservations||[]);setMissing(d.missing||[]); setReportStart(d.reportStartDate||null); setReportEnd(d.reportEndDate||null); setWarnings(d.warnings||[]); setSourceName(name)
+      setRows(d.reservations||[]);setMissing(d.missing||[]);setExactReportScope(Boolean(d.exactReportScope)); setReportStart(d.reportStartDate||null); setReportEnd(d.reportEndDate||null); setWarnings(d.warnings||[]); setSourceName(name)
       setProgress('Preview ready: '+String((d.reservations||[]).length)+' reservations found.'); setPct(100)
     }catch(e:any){ setError(e?.message||'Could not read the copied PMS report.'); setProgress(''); setPct(0) }
     finally{ setBusy(false) }
@@ -505,7 +506,8 @@ export default function ReservationSyncBoard(){
       }
       if(!html) throw new Error('The clipboard does not contain the Arrival Report table as formatted HTML. On the PMS report page, press Cmd+A then Cmd+C and try again.')
       const structured=parsePmsTableHtml(html,rooms.map(room=>room.name))
-      const reportRange=pmsReportDateRange(plain||new DOMParser().parseFromString(html,'text/html').body.textContent||'')
+      const htmlText=new DOMParser().parseFromString(html,'text/html').body.textContent||''
+      const reportRange=pmsReportDateRange(plain+ ' '+htmlText)
       await previewStructured(structured,'PMS Arrival Report (copied)',reportRange)
     }catch(e:any){ setError(e?.message||'Could not paste the PMS Arrival Report.') }
   }
@@ -529,6 +531,7 @@ export default function ReservationSyncBoard(){
       if(!r.ok) throw new Error(d.error||'Could not preview this report.')
       setRows(d.reservations||[])
       setMissing(d.missing||[])
+      setExactReportScope(Boolean(d.exactReportScope))
       setReportStart(d.reportStartDate||null)
       setReportEnd(d.reportEndDate||null)
       setWarnings(d.warnings||[])
@@ -552,7 +555,7 @@ export default function ReservationSyncBoard(){
     try{
       const r=await fetch('/api/reservation-sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
         action:'commit',fileName:sourceName||(file?.name||'Arrival Report.pdf'),reportStartDate:reportStart,reportEndDate:reportEnd,
-        reservations:rows,warnings,warningCount:warnings.length,confirmCompleteCoverage:confirmCoverage
+        reservations:rows,warnings,warningCount:warnings.length,confirmCompleteCoverage:confirmCoverage,exactReportScope
       })})
       const d=await r.json().catch(()=>({}))
       if(!r.ok) throw new Error(d.error||'Import failed.')
@@ -641,6 +644,7 @@ export default function ReservationSyncBoard(){
         <button type="button" aria-pressed={filter==='review'} onClick={()=>toggleFilter('review')}><span>Needs review</span><strong>{stats.review}</strong></button>
       </section>
       {warnings.length>0 && <div className="rs-alert warning"><TriangleAlert size={17}/><div>{warnings.map(w=><div key={w}>{w}</div>)}</div></div>}
+      {exactReportScope&&reportStart&&reportEnd&&<p className="rs-filter-note" role="status">Possible cancellation comparison: PMS arrivals from {reportStart} through {reportEnd} only. Other reservations are not considered missing.</p>}
       {missing.length>0&&<section className="rs-upload-card" style={{border:'1px solid #e2bcb6',marginBottom:16}}>
         <h2><TriangleAlert size={19} style={{verticalAlign:'middle',marginRight:7}}/>Possible cancellations · {missing.length}</h2>
         <p>Existing reservations overlap the report dates but are missing from this PMS report. They might have been cancelled, moved, or omitted by an incomplete report. Nothing is deleted automatically.</p>
