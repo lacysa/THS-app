@@ -17,14 +17,15 @@ export async function GET(req:NextRequest){
   if(!/^20\d{2}-\d{2}-\d{2}$/.test(start)||Number.isNaN(Date.parse(start+'T12:00:00Z')))return NextResponse.json({error:'Invalid start date'},{status:400})
   const end=addDay(start,6)
   const admin=createSupabaseAdmin()
-  const [roomsRes,linksRes,housekeepingRes,historyRes,flaggedRes]=await Promise.all([
+  const [roomsRes,linksRes,housekeepingRes,historyRes,flaggedRes,dayAnnotationsRes]=await Promise.all([
     admin.from('rooms').select('id,name,sort_order').eq('active',true).order('sort_order'),
     admin.from('reservation_daily_links').select('service_date,room_id,reservation_status,primary_reservation_id,arriving_reservation_id,stay_reservation_id,departing_reservation_id').gte('service_date',start).lte('service_date',end),
     admin.from('housekeeping_daily_rooms').select('service_date,room_id,reservation_status,strip_hold,room_condition,next_shift_condition,late_arrival,notes,updated_by,service_type,complete,inspected,assigned_to').gte('service_date',start).lte('service_date',end),
     admin.from('housekeeping_daily_rooms').select('service_date,room_id,room_condition,next_shift_condition,reservation_status,service_type,updated_by,complete,inspected,assigned_to').lt('service_date',start).order('service_date',{ascending:false}).limit(3000),
-    admin.from('reservation_stays').select('id,guest_name,reservation_number,arrival_date,checkout_date,room_id,rooms(name),possible_cancellation_at').eq('active',true).not('possible_cancellation_at','is',null).lt('arrival_date',addDay(end,1)).gt('checkout_date',start).limit(250)
+    admin.from('reservation_stays').select('id,guest_name,reservation_number,arrival_date,checkout_date,room_id,rooms(name),possible_cancellation_at').eq('active',true).not('possible_cancellation_at','is',null).lt('arrival_date',addDay(end,1)).gt('checkout_date',start).limit(250),
+    admin.from('reservation_calendar_day_annotations').select('service_date,note,is_closed,updated_at').gte('service_date',start).lte('service_date',end)
   ])
-  if(roomsRes.error||linksRes.error||housekeepingRes.error||historyRes.error||flaggedRes.error)return NextResponse.json({error:'Could not load calendar'},{status:500})
+  if(roomsRes.error||linksRes.error||housekeepingRes.error||historyRes.error||flaggedRes.error||dayAnnotationsRes.error)return NextResponse.json({error:'Could not load calendar'},{status:500})
   const links=linksRes.data||[]
   const ids=[...new Set(links.flatMap((l:any)=>[l.primary_reservation_id,l.arriving_reservation_id,l.stay_reservation_id,l.departing_reservation_id]).filter(Boolean).map(String))]
   const stays=ids.length?(await admin.from('reservation_stays').select('id,guest_name,arrival_date,checkout_date,possible_cancellation_at').in('id',ids)):null
@@ -78,6 +79,7 @@ export async function GET(req:NextRequest){
     start,
     canRemove,
     checkedOutIds,
+    dayAnnotations:(dayAnnotationsRes.data||[]).map((r:any)=>({date:String(r.service_date),note:String(r.note||''),closed:Boolean(r.is_closed)})),
     possibleCancellations:(flaggedRes.data||[]).map((r:any)=>({id:r.id,guest:r.guest_name,reservationNumber:r.reservation_number,arrival:r.arrival_date,departure:r.checkout_date,room:Array.isArray(r.rooms)?r.rooms[0]?.name:r.rooms?.name})),
     days,
     rooms:(roomsRes.data||[]).map((r:any)=>({id:String(r.id),name:String(r.name)})),
