@@ -590,6 +590,26 @@ export async function POST(req:NextRequest){
         updated_at:now
       }))
 
+      // PMS order numbers are stable even when a guest switches rooms. Copied
+      // reports can include the room in reservation_key; reuse the original
+      // saved key for a unique matching PMS order to update in place rather
+      // than creating duplicate stays or a false cancellation.
+      const numbers=[...new Set(payloads.map((p:any)=>String(p.reservation_number||'').trim()).filter(Boolean))]
+      if(numbers.length){
+        const {data:matchingNumbers,error:numberError}=await admin.from('reservation_stays')
+          .select('reservation_key,reservation_number').in('reservation_number',numbers)
+        if(numberError)throw numberError
+        const byNumber=new Map<string,any[]>()
+        for(const prior of matchingNumbers||[]){
+          const n=String(prior.reservation_number||'').trim()
+          byNumber.set(n,[...(byNumber.get(n)||[]),prior])
+        }
+        for(const payload of payloads){
+          const prior=byNumber.get(String(payload.reservation_number||'').trim())||[]
+          if(prior.length===1)payload.reservation_key=prior[0].reservation_key
+        }
+      }
+
       // Preserve manual staff changes across recurring PMS imports.
       const incomingKeys=payloads.map((p:any)=>p.reservation_key).filter(Boolean)
       if(incomingKeys.length){
