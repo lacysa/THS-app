@@ -326,12 +326,12 @@ async function syncPackages(admin:any,stays:any[],packages:any[]){
 // Reconcile by stable PMS order number first: copied table keys can change if a
 // reservation moves rooms. Never infer a cancellation from a partial report.
 async function missingFromReport(admin:any,rows:any[],start:string|null,end:string|null){
- if(!validDate(start)||!validDate(end)||start>=end)return []
+ if(!validDate(start)||!validDate(end)||start>end)return []
  const span=(Date.parse(end+'T12:00:00Z')-Date.parse(start+'T12:00:00Z'))/86400000
  if(span>120)return []
  const {data,error}=await admin.from('reservation_stays')
   .select('id,reservation_key,reservation_number,guest_name,arrival_date,checkout_date,room_id,rooms(name),possible_cancellation_at')
-  .eq('active',true).lte('arrival_date',end).gt('checkout_date',start)
+  .eq('active',true).gte('arrival_date',start).lte('arrival_date',end)
   .order('arrival_date').limit(1500)
  if(error)throw error
  const keys=new Set(rows.map(r=>String(r.reservationKey||'').trim()).filter(Boolean))
@@ -444,14 +444,16 @@ export async function POST(req:NextRequest){
         return {...row,changeType:!old?'new':Object.keys(changedFields).length?'updated':'unchanged',changedFields,include:!row.needsReview}
       })
 
-      const starts=compared.map((row:any)=>row.arrivalDate).filter(validDate).sort()
-      const ends=compared.map((row:any)=>row.checkoutDate).filter(validDate).sort()
+      const start=validDate(body.reportStartDate)?body.reportStartDate:null
+      const end=validDate(body.reportEndDate)?body.reportEndDate:null
+      const exactScope=Boolean(start&&end&&start<=end)
       const warnings=[]
       const reviewCount=compared.filter((row:any)=>row.needsReview).length
       if(reviewCount) warnings.push(String(reviewCount)+' reservation'+(reviewCount===1?'':'s')+' need review before import.')
+      if(!exactScope)warnings.push('Could not read the report Selection criteria dates. Missing-reservation cancellation checks are disabled for this import. Copy the full PMS Arrival Report including its date header.')
 
-      const missing=await missingFromReport(admin,compared,starts[0]||null,ends[ends.length-1]||null)
-      return NextResponse.json({reportStartDate:starts[0]||null,reportEndDate:ends[ends.length-1]||null,warnings,reservations:compared,missing})
+      const missing=exactScope?await missingFromReport(admin,compared,start,end):[]
+      return NextResponse.json({reportStartDate:start,reportEndDate:end,exactReportScope:exactScope,warnings,reservations:compared,missing})
     }
     if(body?.action==='preview'){
       const pages=Array.isArray(body.pages)?body.pages.map(String):[]
@@ -502,17 +504,16 @@ export async function POST(req:NextRequest){
         }
       })
 
-      const arrivalDates=reservations.map((r:any)=>r.arrivalDate).filter(validDate).sort()
-      const checkoutDates=reservations.map((r:any)=>r.checkoutDate).filter(validDate).sort()
-      const comparisonStart=parsed.reportStartDate||arrivalDates[0]||null
-      const comparisonEnd=parsed.reportEndDate||checkoutDates[checkoutDates.length-1]||null
-      const scopeInferred=!parsed.reportStartDate||!parsed.reportEndDate
+      const comparisonStart=validDate(parsed.reportStartDate)?parsed.reportStartDate:null
+      const comparisonEnd=validDate(parsed.reportEndDate)?parsed.reportEndDate:null
+      const exactScope=Boolean(comparisonStart&&comparisonEnd&&comparisonStart<=comparisonEnd)
       return NextResponse.json({
         reportStartDate:comparisonStart,
         reportEndDate:comparisonEnd,
-        warnings:scopeInferred?[...parsed.warnings,'Report date boundaries were inferred from listed stays. Confirm the PMS date range before flagging missing reservations.']:parsed.warnings,
+        exactReportScope:exactScope,
+        warnings:exactScope?parsed.warnings:[...parsed.warnings,'Could not read the report Selection criteria dates. Missing-reservation cancellation checks are disabled for this import.'],
         reservations,
-        missing:await missingFromReport(admin,reservations,comparisonStart,comparisonEnd)
+        missing:exactScope?await missingFromReport(admin,reservations,comparisonStart,comparisonEnd):[]
       })
     }
 
@@ -632,7 +633,8 @@ export async function POST(req:NextRequest){
 
       // A missing reservation is only suspect after the manager confirms that
       // the uploaded PMS report covers the complete date interval.
-      const completeCoverage=body.confirmCompleteCoverage===true
+      const exactScope=body.exactReportScope===true&&validDate(body.reportStartDate)&&validDate(body.reportEndDate)&&body.reportStartDate<=body.reportEndDate
+      const completeCoverage=body.confirmCompleteCoverage===true&&exactScope
       // Reconcile against every booking the PMS actually reported, including
       // rows the manager excluded from this particular import.
       const reportRows=Array.isArray(body.reservations)?body.reservations:rows
