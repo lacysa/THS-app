@@ -319,7 +319,7 @@ export default function ReservationCalendar({serviceDate}:{serviceDate:string}){
           <textarea rows={4} maxLength={3000} value={dayNote} onChange={e=>setDayNote(e.target.value)} placeholder="e.g. Property maintenance, special event or staffing note" style={{width:'100%',resize:'vertical',border:'1px solid #b9cdd7',borderRadius:10,padding:12,font:'inherit'}}/>
         </label>
         <label style={{display:'flex',alignItems:'center',gap:10,fontWeight:700,margin:'14px 0'}}><input type="checkbox" checked={dayClosed} onChange={e=>setDayClosed(e.target.checked)}/> Mark day as Closed</label>
-        <p className="ths-calendar-remove-note">Closed is a calendar planning indicator only. It does not cancel guest bookings, block rooms, or change PMS availability.</p>
+        <p className="ths-calendar-remove-note">Closed automatically blocks every active room in THS Operations for this date. Reopening restores only the blocks created by the closure; existing manual maintenance blocks remain. It does not cancel reservations or close inventory in Innkeepers Advantage.</p>
         {dayError&&<p role="alert" className="ths-calendar-remove-error">{dayError}</p>}
         <div className="ths-calendar-remove-actions">
           <button type="button" onClick={()=>setEditingDay(null)} disabled={daySaveBusy}>Cancel</button>
