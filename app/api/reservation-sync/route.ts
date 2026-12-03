@@ -331,7 +331,7 @@ async function missingFromReport(admin:any,rows:any[],start:string|null,end:stri
  if(span>120)return []
  const {data,error}=await admin.from('reservation_stays')
   .select('id,reservation_key,reservation_number,guest_name,arrival_date,checkout_date,room_id,rooms(name),possible_cancellation_at')
-  .eq('active',true).lt('arrival_date',end).gt('checkout_date',start)
+  .eq('active',true).lte('arrival_date',end).gt('checkout_date',start)
   .order('arrival_date').limit(1500)
  if(error)throw error
  const keys=new Set(rows.map(r=>String(r.reservationKey||'').trim()).filter(Boolean))
