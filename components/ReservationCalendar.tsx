@@ -293,7 +293,7 @@ export default function ReservationCalendar({serviceDate}:{serviceDate:string}){
     </div></div>):<section className="ths-calendar-reservation-cards" aria-label={'Reservation cards for '+pretty(focusedDate)}>
       <div className="ths-calendar-cards-heading"><button type="button" onClick={()=>openDayEditor(focusedDate)} title="Add a day note or mark closed" style={{background:'transparent',border:0,color:'inherit',font:'inherit',fontWeight:800,cursor:'pointer',textAlign:'left'}}>{pretty(focusedDate)} · Edit day</button><span>{cardsForDate===focusedDate?cardRows.length+' reservations':'Reservations'}</span></div>
        {dayAnnotations.get(focusedDate)?.closed&&<p style={{background:'#fae9e5',color:'#8e403b',borderRadius:8,padding:'9px 12px',fontWeight:750}}>Closed</p>}
-       {dayAnnotations.get(focusedDate)?.note&&<p style={{background:'#e9f3f5',borderRadius:8,padding:'9px 12px',whiteSpace:'pre-wrap'}}>{dayAnnotations.get(focusedDate)?.note}</p>
+       {dayAnnotations.get(focusedDate)?.note&&<p style={{background:'#e9f3f5',borderRadius:8,padding:'9px 12px',whiteSpace:'pre-wrap'}}>{dayAnnotations.get(focusedDate)?.note}</p>}
       {cardsLoading&&<div className="ths-ops-empty" role="status">Loading reservation cards…</div>}
       {cardsError&&<div className="ths-ops-empty" role="alert">{cardsError}</div>}
       {!cardsLoading&&!cardsError&&cardsForDate===focusedDate&&(cardRows.length?
