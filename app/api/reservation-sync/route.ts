@@ -57,7 +57,7 @@ function morningBreakfastIncluded(notes:unknown, morning:string){
 }
 
 function normal(value:unknown){
-  return String(value||'').toLowerCase().replace(/^\s*\d+\s*x\s*/,'').replace(/[^a-z0-9]+/g,' ').trim()
+  return String(value||'').toLowerCase().replace(/^\s*\d+\s*[x×]\s*/,'').replace(/[^a-z0-9]+/g,' ').trim()
 }
 
 async function loadRooms(admin:any){
@@ -291,7 +291,10 @@ async function syncPackages(admin:any,stays:any[],packages:any[]){
   for(const stay of stays){
     const raw=String(stay.products_raw||'')
     if(!raw.trim()) continue
-    const requested=raw.split(/;|\n/).map(normal).filter(Boolean)
+    // PMS can concatenate multiple quantities without commas or line breaks:
+    // "1×Chocolatier Board 1×Dozen Roses". Split at each quantity marker
+    // before matching individual products to the catalog.
+    const requested=raw.split(/;|\n|(?=\b\d+\s*[x×]\s*[A-Za-z])/).map(normal).filter(Boolean)
     for(const req of requested){
       let match=catalog.find((pkg:any)=>pkg.norm===req)
       if(!match) match=catalog.find((pkg:any)=>req.includes(pkg.norm)||pkg.norm.includes(req))
