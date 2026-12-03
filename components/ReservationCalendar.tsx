@@ -5,8 +5,8 @@ import OpsRoomHub from '@/components/OpsRoomHub'
 import ReservationsBoard from '@/components/ReservationsBoard'
 
 type ReservationRow=Parameters<typeof ReservationsBoard>[0]['rows'][number]
-type Cell={reservationId:string;date:string;roomId:string;status:string;guest:string;arrival:string;departure:string;blocked:boolean;condition:string;lateArrival:boolean}
-type Data={checkedOutIds?:string[];roomStatuses?:{date:string;roomId:string;condition:string;status:string;blocked:boolean}[];start:string;canRemove:boolean;days:string[];rooms:{id:string;name:string}[];cells:Cell[];holds:{date:string;roomId:string}[];notes:{date:string;roomId:string;text:string}[]}
+type Cell={reservationId:string;date:string;roomId:string;status:string;guest:string;arrival:string;departure:string;blocked:boolean;condition:string;lateArrival:boolean;possibleCancellation?:boolean}
+type Data={possibleCancellations?:{id:string;guest:string;reservationNumber:string|null;arrival:string;departure:string;room:string}[];checkedOutIds?:string[];roomStatuses?:{date:string;roomId:string;condition:string;status:string;blocked:boolean}[];start:string;canRemove:boolean;days:string[];rooms:{id:string;name:string}[];cells:Cell[];holds:{date:string;roomId:string}[];notes:{date:string;roomId:string;text:string}[]}
 function shift(day:string,n:number){const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)}
 function pretty(day:string){return new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'))}
 function occupied(c:Cell){return Boolean(c.guest&&c.arrival&&c.departure&&c.date>=c.arrival&&c.date<c.departure)}
@@ -127,7 +127,17 @@ export default function ReservationCalendar({serviceDate}:{serviceDate:string}){
       <button type="button" aria-pressed={layout==='grid'} onClick={()=>setLayout('grid')}><Rows3 size={16}/> Timeline</button>
       <button type="button" aria-pressed={layout==='cards'} onClick={()=>setLayout('cards')}><LayoutGrid size={16}/> Day cards</button>
     </div>
-    <p className="ths-calendar-help">{layout==='grid'?'Daily ops shows the previous 2 days, today, and the next 4. Past 7 days shows the last 6 days plus today. Swipe sideways to browse. Each teal bar represents an imported guest stay across its booked nights. Hatched dates represent room holds. Managers: press and hold a reservation bar to remove a cancelled booking.':'Detailed reservation cards for the selected day, including arrivals, stayovers, checkouts and OUT/IN rooms. Tap a card to open its room details.'}</p>
+    {Boolean(data?.possibleCancellations?.length)&&<section style={{border:'1px solid #e7b6a8',borderRadius:12,padding:14,margin:'10px 0',background:'#fff8f5'}} aria-label="Possible cancellations">
+      <strong style={{color:'#9d4334'}}>Possible cancellations · {data!.possibleCancellations!.length}</strong>
+      <p style={{margin:'6px 0 12px',fontSize:13}}>These reservations were missing from a PMS report confirmed as complete. Verify in Innkeepers Advantage before removing them from THS Ops.</p>
+      <div style={{display:'grid',gap:8}}>
+       {data!.possibleCancellations!.map(item=><div key={item.id} style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:10,flexWrap:'wrap',border:'1px solid #efd3c8',background:'#fff',padding:10,borderRadius:9}}>
+        <span style={{fontSize:13}}><strong>{item.guest}</strong> · {item.room||'Room not assigned'} · {item.arrival} → {item.departure} · #{item.reservationNumber||'—'}</span>
+        {data!.canRemove&&<button type="button" style={{border:'1px solid #d8aaa0',borderRadius:8,padding:'7px 10px',background:'#fff',color:'#914034',fontWeight:700}} onClick={()=>{setRemoveError('');setRemoveTarget({id:item.id,guest:item.guest,room:item.room,arrival:item.arrival,departure:item.departure})}}>Review / remove</button>}
+       </div>)}
+      </div>
+     </section>}
+     <p className="ths-calendar-help">{layout==='grid'?'Daily ops shows the previous 2 days, today, and the next 4. Past 7 days shows the last 6 days plus today. Swipe sideways to browse. Each teal bar represents an imported guest stay across its booked nights. Hatched dates represent room holds. Managers: press and hold a reservation bar to remove a cancelled booking.':'Detailed reservation cards for the selected day, including arrivals, stayovers, checkouts and OUT/IN rooms. Tap a card to open its room details.'}</p>
     {layout==='grid'&&error&&<div role="alert" className="ths-ops-empty">{error}</div>}
     {layout==='grid'&&loading&&!data&&<div className="ths-ops-empty">Loading calendar…</div>}
     {layout==='grid'?(data&&<div ref={scrollRef} className="ths-calendar-scroll" tabIndex={0} aria-label="Scrollable seven-day reservation calendar"><div className="ths-calendar-grid" style={{gridTemplateColumns:'118px repeat(7, minmax(118px, 1fr))'}}>
@@ -190,7 +200,7 @@ export default function ReservationCalendar({serviceDate}:{serviceDate:string}){
                 </button>
               </div>
             })}
-            {bars.map(bar=><button key={bar.reservationId} type="button" className={"ths-calendar-stay"+(isCurrentArrivalOrStayover(bar)?" ths-calendar-stay-condition":"")+(isCheckedOut(bar)?" ths-calendar-stay-condition ths-calendar-checked-out":"")} style={{gridColumn:`${bar.first+1} / ${bar.last+2}`,...(isCurrentArrivalOrStayover(bar)?{background:stayBackground(bar)}:{})}} title={bar.guest+' · '+bar.arrival+' to '+bar.departure+(isCheckedOut(bar)?' · Checked out':'')+(data.canRemove?' · Hold to remove':'')}
+            {bars.map(bar=><button key={bar.reservationId} type="button" className={"ths-calendar-stay"+(bar.possibleCancellation?" ths-calendar-possible-cancellation":"")+(isCurrentArrivalOrStayover(bar)?" ths-calendar-stay-condition":"")+(isCheckedOut(bar)?" ths-calendar-stay-condition ths-calendar-checked-out":"")} style={{gridColumn:`${bar.first+1} / ${bar.last+2}`,...(isCurrentArrivalOrStayover(bar)?{background:stayBackground(bar)}:{})}} title={bar.guest+(bar.possibleCancellation?' · POSSIBLE CANCELLATION':'')+' · '+bar.arrival+' to '+bar.departure+(isCheckedOut(bar)?' · Checked out':'')+(data.canRemove?' · Hold to remove':'')}
               onPointerDown={event=>{
                 if(!data.canRemove||event.button!==0)return
                 stopLongPress();suppressNextTap.current=false
@@ -217,7 +227,7 @@ export default function ReservationCalendar({serviceDate}:{serviceDate:string}){
                 : Math.max(bar.first,data.days.findIndex(day=>day===serviceDate&&day>=bar.arrival&&day<bar.departure))
               setActiveRoom({roomId:room.id,date:data.days[clickedIndex]||bar.date,reservationId:bar.reservationId})
             }}>
-              <span className="ths-calendar-stay-text"><strong>{bar.guest}</strong><small>{bar.arrival} → {bar.departure}{isCheckedOut(bar)?' · Checked out':''}</small></span>
+              <span className="ths-calendar-stay-text"><strong>{bar.guest}</strong><small>{bar.possibleCancellation?'Possible Cancellation · ':''}{bar.arrival} → {bar.departure}{isCheckedOut(bar)?' · Checked out':''}</small></span>
             </button>)}
           </div>
         </div>
@@ -255,6 +265,7 @@ export default function ReservationCalendar({serviceDate}:{serviceDate:string}){
         </div>
       </section>
     </div>}
-    <p className="ths-calendar-caveat">This view reflects imported reservations, not live PMS inventory or rates. Blank cells are not confirmed availability. Removing a booking here does not cancel it in the PMS or delete breakfast orders.</p>
+    <style>{`.ths-calendar-possible-cancellation{outline:3px solid #d37961!important;outline-offset:-3px;background:repeating-linear-gradient(135deg,#fbe8e1,#fbe8e1 12px,#f5d4c7 12px,#f5d4c7 24px)!important;color:#713a31!important}.ths-calendar-possible-cancellation .ths-calendar-stay-text{color:#713a31!important}`}</style>
+     <p className="ths-calendar-caveat">This view reflects imported reservations, not live PMS inventory or rates. Blank cells are not confirmed availability. Removing a booking here does not cancel it in the PMS or delete breakfast orders.</p>
   </div>
 }
