@@ -31,6 +31,9 @@ export function roomServiceTask(row:RoomLike):RoomServiceTask{
   const condition=normalizeRoomValue(row.roomCondition)
   const service=String(row.serviceType||'').trim().toUpperCase()
   if(isBlockedRoom(row)||condition==='blocked')return 'blocked'
+  // A confirmed clean vacant room has no outstanding full clean just because
+  // an older OUT/tip marker is still retained for audit.
+  if(['vacant','arrival'].includes(activity)&&['vacant (clean)','ready','ready for guest','room ready'].includes(condition))return 'none'
   if(isRefreshRoom(row))return 'refresh'
   if(['checkout','out/in','dirty'].includes(activity))return 'full'
   if(/^OUT(?:-[A-Z]{2,4})?$/.test(service)&&activity!=='stayover')return 'full'
@@ -67,7 +70,10 @@ export function roomWorkflowState(row:RoomLike):RoomWorkflowState{
   // A vacant room without any recorded condition is unknown, not automatically
   // being cleaned. Keep this consistent across all room-status views.
   if(reservation==='vacant'&&!condition&&!service.startsWith('OUT')&&!row.complete)return 'unknown'
-  if(['arrival','vacant'].includes(reservation)&&['ready','ready for guest','vacant (clean)'].includes(condition)&&!service.startsWith('OUT'))return 'ready'
+  // Recorded or inherited manager-confirmed clean is authoritative for an
+  // empty room. OUT/OUT-XX can persist as departure/tip history; those markers
+  // must not imply active cleaning on a later vacant day.
+  if(['arrival','vacant'].includes(reservation)&&['ready','ready for guest','room ready','vacant (clean)'].includes(condition))return 'ready'
   // Arrival-only rooms need a room check, never an assumed full clean.
   if(reservation==='arrival'&&!service.startsWith('OUT')){
     if(['vacant (dirty)','dirty','cleaning'].includes(condition))return 'cleaning'
