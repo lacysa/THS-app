@@ -17,16 +17,17 @@ export async function GET(req:NextRequest){
   if(!/^20\d{2}-\d{2}-\d{2}$/.test(start)||Number.isNaN(Date.parse(start+'T12:00:00Z')))return NextResponse.json({error:'Invalid start date'},{status:400})
   const end=addDay(start,6)
   const admin=createSupabaseAdmin()
-  const [roomsRes,linksRes,housekeepingRes,historyRes]=await Promise.all([
+  const [roomsRes,linksRes,housekeepingRes,historyRes,flaggedRes]=await Promise.all([
     admin.from('rooms').select('id,name,sort_order').eq('active',true).order('sort_order'),
     admin.from('reservation_daily_links').select('service_date,room_id,reservation_status,primary_reservation_id,arriving_reservation_id,stay_reservation_id,departing_reservation_id').gte('service_date',start).lte('service_date',end),
     admin.from('housekeeping_daily_rooms').select('service_date,room_id,reservation_status,strip_hold,room_condition,next_shift_condition,late_arrival,notes,updated_by,service_type,complete,inspected,assigned_to').gte('service_date',start).lte('service_date',end),
-    admin.from('housekeeping_daily_rooms').select('service_date,room_id,room_condition,next_shift_condition,reservation_status,service_type,updated_by,complete,inspected,assigned_to').lt('service_date',start).order('service_date',{ascending:false}).limit(3000)
+    admin.from('housekeeping_daily_rooms').select('service_date,room_id,room_condition,next_shift_condition,reservation_status,service_type,updated_by,complete,inspected,assigned_to').lt('service_date',start).order('service_date',{ascending:false}).limit(3000),
+    admin.from('reservation_stays').select('id,guest_name,reservation_number,arrival_date,checkout_date,room_id,rooms(name),possible_cancellation_at').eq('active',true).not('possible_cancellation_at','is',null).lt('arrival_date',addDay(end,1)).gt('checkout_date',start).limit(250)
   ])
-  if(roomsRes.error||linksRes.error||housekeepingRes.error||historyRes.error)return NextResponse.json({error:'Could not load calendar'},{status:500})
+  if(roomsRes.error||linksRes.error||housekeepingRes.error||historyRes.error||flaggedRes.error)return NextResponse.json({error:'Could not load calendar'},{status:500})
   const links=linksRes.data||[]
   const ids=[...new Set(links.flatMap((l:any)=>[l.primary_reservation_id,l.arriving_reservation_id,l.stay_reservation_id,l.departing_reservation_id]).filter(Boolean).map(String))]
-  const stays=ids.length?(await admin.from('reservation_stays').select('id,guest_name,arrival_date,checkout_date').in('id',ids)):null
+  const stays=ids.length?(await admin.from('reservation_stays').select('id,guest_name,arrival_date,checkout_date,possible_cancellation_at').in('id',ids)):null
   if(stays?.error)return NextResponse.json({error:'Could not load guest stays'},{status:500})
   // Link recorded OUT actions to departing reservation IDs, not just rooms.
   // This prevents a previous guest inheriting a later guest's condition.
@@ -77,13 +78,14 @@ export async function GET(req:NextRequest){
     start,
     canRemove,
     checkedOutIds,
+    possibleCancellations:(flaggedRes.data||[]).map((r:any)=>({id:r.id,guest:r.guest_name,reservationNumber:r.reservation_number,arrival:r.arrival_date,departure:r.checkout_date,room:Array.isArray(r.rooms)?r.rooms[0]?.name:r.rooms?.name})),
     days,
     rooms:(roomsRes.data||[]).map((r:any)=>({id:String(r.id),name:String(r.name)})),
     cells:links.map((l:any)=>{
       const stayId=l.stay_reservation_id||l.arriving_reservation_id||l.primary_reservation_id||l.departing_reservation_id
       const stay:any=byId.get(String(stayId||''))||{}
       const h:any=conditions.get(String(l.service_date)+'|'+String(l.room_id))||{}
-      return {reservationId:String(stayId||''),date:String(l.service_date),roomId:String(l.room_id),status:String(l.reservation_status||h.reservation_status||'Vacant'),guest:String(stay.guest_name||''),arrival:String(stay.arrival_date||''),departure:String(stay.checkout_date||''),blocked:String(h.strip_hold||'').toLowerCase().includes('hold')||String(h.room_condition||'').toLowerCase()==='blocked',condition:String(h.room_condition||''),lateArrival:Boolean(h.late_arrival)}
+      return {reservationId:String(stayId||''),date:String(l.service_date),roomId:String(l.room_id),status:String(l.reservation_status||h.reservation_status||'Vacant'),guest:String(stay.guest_name||''),arrival:String(stay.arrival_date||''),departure:String(stay.checkout_date||''),blocked:String(h.strip_hold||'').toLowerCase().includes('hold')||String(h.room_condition||'').toLowerCase()==='blocked',condition:String(h.room_condition||''),lateArrival:Boolean(h.late_arrival),possibleCancellation:Boolean(stay.possible_cancellation_at)}
     }),
     roomStatuses:[...statusByDate.values()],
     notes:(housekeepingRes.data||[]).filter((h:any)=>String(h.notes||'').trim()).map((h:any)=>({date:String(h.service_date),roomId:String(h.room_id),text:String(h.notes).trim()})),
