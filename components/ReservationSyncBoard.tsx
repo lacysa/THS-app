@@ -34,6 +34,7 @@ type PreviewRow = {
   sourceSection?:'stayover'|'reservation'
 }
 
+type MissingReservation={id:string;reservationNumber:string|null;guestName:string;arrivalDate:string;checkoutDate:string;roomName?:string|null;alreadyFlagged?:boolean}
 type Room = {id:string,name:string}
 
 function localDate(){ return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Detroit'}).format(new Date()) }
@@ -304,6 +305,9 @@ export default function ReservationSyncBoard(){
   const [reportStart,setReportStart]=useState<string|null>(null)
   const [reportEnd,setReportEnd]=useState<string|null>(null)
   const [warnings,setWarnings]=useState<string[]>([])
+  const [missing,setMissing]=useState<MissingReservation[]>([])
+  const [confirmCoverage,setConfirmCoverage]=useState(false)
+  const [missingBusy,setMissingBusy]=useState('')
   const [batches,setBatches]=useState<any[]>([])
   const [verification,setVerification]=useState<any>(null)
   const [verifyDate,setVerifyDate]=useState(localDate())
@@ -467,12 +471,12 @@ export default function ReservationSyncBoard(){
   }
 
   async function previewStructured(structured:any[],name='PMS Arrival Report'){
-    setBusy(true); setError(''); setSuccess(''); setRows([]); setProgress('Comparing copied PMS data…'); setPct(82)
+    setBusy(true); setError(''); setSuccess(''); setRows([]);setMissing([]);setConfirmCoverage(false); setProgress('Comparing copied PMS data…'); setPct(82)
     try{
       const r=await fetch('/api/reservation-sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'previewStructured',reservations:structured,fileName:name})})
       const d=await r.json().catch(()=>({}))
       if(!r.ok) throw new Error(d.error||'Could not preview copied PMS data.')
-      setRows(d.reservations||[]); setReportStart(d.reportStartDate||null); setReportEnd(d.reportEndDate||null); setWarnings(d.warnings||[]); setSourceName(name)
+      setRows(d.reservations||[]);setMissing(d.missing||[]); setReportStart(d.reportStartDate||null); setReportEnd(d.reportEndDate||null); setWarnings(d.warnings||[]); setSourceName(name)
       setProgress('Preview ready: '+String((d.reservations||[]).length)+' reservations found.'); setPct(100)
     }catch(e:any){ setError(e?.message||'Could not read the copied PMS report.'); setProgress(''); setPct(0) }
     finally{ setBusy(false) }
@@ -493,7 +497,7 @@ export default function ReservationSyncBoard(){
 
   async function preview(){
     if(!file) return
-    setBusy(true); setError(''); setSuccess(''); setRows([])
+    setBusy(true); setError(''); setSuccess(''); setRows([]);setMissing([]);setConfirmCoverage(false)
     try{
       const pages=await extractPdfLocally(file)
       setProgress('Comparing with current reservation data…'); setPct(82)
@@ -509,6 +513,7 @@ export default function ReservationSyncBoard(){
       const d=await r.json().catch(()=>({}))
       if(!r.ok) throw new Error(d.error||'Could not preview this report.')
       setRows(d.reservations||[])
+      setMissing(d.missing||[])
       setReportStart(d.reportStartDate||null)
       setReportEnd(d.reportEndDate||null)
       setWarnings(d.warnings||[])
@@ -532,14 +537,28 @@ export default function ReservationSyncBoard(){
     try{
       const r=await fetch('/api/reservation-sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
         action:'commit',fileName:sourceName||(file?.name||'Arrival Report.pdf'),reportStartDate:reportStart,reportEndDate:reportEnd,
-        reservations:rows,warnings,warningCount:warnings.length
+        reservations:rows,warnings,warningCount:warnings.length,confirmCompleteCoverage:confirmCoverage
       })})
       const d=await r.json().catch(()=>({}))
       if(!r.ok) throw new Error(d.error||'Import failed.')
-      setPct(100); setProgress('Import complete.'); setSuccess(`${d.imported} reservations synced. Room status, stay details, door codes and matched packages were updated through ${d.end}.`)
+      setPct(100); setProgress('Import complete.'); setSuccess(`${d.imported} reservations synced. ${d.possibleCancellations||0} possible cancellations flagged${d.coverageConfirmed?' for review':' (full report coverage not confirmed)'}. Room status, stay details, door codes and matched packages were updated through ${d.end}.`)
       await loadMeta()
     }catch(e:any){ setError(e?.message||'Import failed.') }
     finally{ setBusy(false) }
+  }
+
+  async function removeMissing(item:MissingReservation){
+    if(missingBusy||busy)return
+    if(!window.confirm('Remove '+item.guestName+' ('+(item.reservationNumber||'no PMS number')+') from THS Ops? This does NOT cancel it in Innkeepers Advantage. Guest history is retained.'))return
+    setMissingBusy(item.id);setError('')
+    try{
+      const response=await fetch('/api/reservations/remove',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:item.id})})
+      const result=await response.json().catch(()=>({}))
+      if(!response.ok)throw new Error(result.error||'Could not remove reservation')
+      setMissing(prev=>prev.filter(row=>row.id!==item.id))
+      window.dispatchEvent(new CustomEvent('ths:live-data-refresh'))
+    }catch(e:any){setError(e?.message||'Could not remove reservation')}
+    finally{setMissingBusy('')}
   }
 
   async function verify(){
@@ -607,6 +626,20 @@ export default function ReservationSyncBoard(){
         <button type="button" aria-pressed={filter==='review'} onClick={()=>toggleFilter('review')}><span>Needs review</span><strong>{stats.review}</strong></button>
       </section>
       {warnings.length>0 && <div className="rs-alert warning"><TriangleAlert size={17}/><div>{warnings.map(w=><div key={w}>{w}</div>)}</div></div>}
+      {missing.length>0&&<section className="rs-upload-card" style={{border:'1px solid #e2bcb6',marginBottom:16}}>
+        <h2><TriangleAlert size={19} style={{verticalAlign:'middle',marginRight:7}}/>Possible cancellations · {missing.length}</h2>
+        <p>Existing reservations overlap the report dates but are missing from this PMS report. They might have been cancelled, moved, or omitted by an incomplete report. Nothing is deleted automatically.</p>
+        <label style={{display:'flex',gap:10,alignItems:'flex-start',margin:'12px 0',fontWeight:650}}>
+          <input type="checkbox" checked={confirmCoverage} onChange={e=>setConfirmCoverage(e.target.checked)} style={{marginTop:4}}/>
+          I confirmed this report includes all reservations for {reportStart||'the start date'} through {reportEnd||'the end date'}. Flag missing bookings on the calendar when I import.
+        </label>
+        <div style={{display:'grid',gap:9}}>
+          {missing.map(item=><div key={item.id} style={{display:'flex',gap:12,alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',background:'#fff',padding:12,borderRadius:10,border:'1px solid #e7d9d5'}}>
+            <div><strong>{item.guestName}</strong> · {item.roomName||'Room unknown'}<div style={{fontSize:12,color:'#596977'}}>PMS #{item.reservationNumber||'—'} · {item.arrivalDate} → {item.checkoutDate}{item.alreadyFlagged?' · Already flagged':''}</div></div>
+            <button type="button" disabled={busy||Boolean(missingBusy)} onClick={()=>void removeMissing(item)} style={{padding:'8px 12px',border:'1px solid #d6a6a0',borderRadius:9,background:'#fff',color:'#973f38',fontWeight:700}}>{missingBusy===item.id?'Removing…':'Remove from THS Ops'}</button>
+          </div>)}
+        </div>
+      </section>}
       <section className="rs-review-head">
         <div><h2>Review before import</h2><p>Rows that need review are left unchecked. Fix them, then include them when they are accurate.</p></div>
         <button className="rs-btn" disabled={busy||stats.selected===0} onClick={commit}>Import {stats.selected} selected</button>
