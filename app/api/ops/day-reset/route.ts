@@ -96,6 +96,12 @@ export async function POST(req:NextRequest){
    const patch:Record<string,unknown>={updated_at:now,updated_by:access.userId}
    if(clean(r.reservation_status)!==activity)patch.reservation_status=activity
    if(clean(r.room_condition)!==condition)patch.room_condition=condition
+   // A carried-forward, verified clean room must not keep a stale OUT/tip
+   // marker as an active service tag. Its original dated departure and tip
+   // records remain in the operations activity log.
+   if(pms.toLowerCase()==='vacant'&&condition==='Vacant (Clean)'&&isOut(r.service_type)){
+     patch.service_type=''
+   }
    // Reset operational completion state only for a physically dirty, unblocked
    // room. Never erase completed inspections, check issues, or sign-off audit.
    // Those are records of real work and must be reconciled manually.
