@@ -502,12 +502,17 @@ export async function POST(req:NextRequest){
         }
       })
 
+      const arrivalDates=reservations.map((r:any)=>r.arrivalDate).filter(validDate).sort()
+      const checkoutDates=reservations.map((r:any)=>r.checkoutDate).filter(validDate).sort()
+      const comparisonStart=parsed.reportStartDate||arrivalDates[0]||null
+      const comparisonEnd=parsed.reportEndDate||checkoutDates[checkoutDates.length-1]||null
+      const scopeInferred=!parsed.reportStartDate||!parsed.reportEndDate
       return NextResponse.json({
-        reportStartDate:parsed.reportStartDate,
-        reportEndDate:parsed.reportEndDate,
-        warnings:parsed.warnings,
+        reportStartDate:comparisonStart,
+        reportEndDate:comparisonEnd,
+        warnings:scopeInferred?[...parsed.warnings,'Report date boundaries were inferred from listed stays. Confirm the PMS date range before flagging missing reservations.']:parsed.warnings,
         reservations,
-        missing:await missingFromReport(admin,reservations,parsed.reportStartDate||null,parsed.reportEndDate||null)
+        missing:await missingFromReport(admin,reservations,comparisonStart,comparisonEnd)
       })
     }
 
