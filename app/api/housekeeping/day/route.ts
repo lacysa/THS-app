@@ -696,6 +696,13 @@ export async function PATCH(req: NextRequest) {
           dbPatch.foh_signed_at=now
         }
         dbPatch.room_condition=chosen
+        // Once management verifies a vacant room as clean, OUT is no longer
+        // an active service flag. Departure and tip initials remain recorded
+        // in ops_activity_log (out_marked / tip_envelope_collected), so don't
+        // keep showing OUT on a guest-ready vacant room.
+        if(/^OUT(?:-[A-Z]{2,4})?$/i.test(String(existing.service_type||'').trim())){
+          dbPatch.service_type=''
+        }
         // The operational Dirty activity is a pending-clean queue marker,
         // not a permanent reservation fact. A management-verified clean
         // retires it while leaving real Arrival / Checkout / Out-In activity
