@@ -6,7 +6,8 @@ import ReservationsBoard from '@/components/ReservationsBoard'
 
 type ReservationRow=Parameters<typeof ReservationsBoard>[0]['rows'][number]
 type Cell={reservationId:string;date:string;roomId:string;status:string;guest:string;arrival:string;departure:string;blocked:boolean;condition:string;lateArrival:boolean;possibleCancellation?:boolean}
-type Data={possibleCancellations?:{id:string;guest:string;reservationNumber:string|null;arrival:string;departure:string;room:string}[];checkedOutIds?:string[];roomStatuses?:{date:string;roomId:string;condition:string;status:string;blocked:boolean}[];start:string;canRemove:boolean;days:string[];rooms:{id:string;name:string}[];cells:Cell[];holds:{date:string;roomId:string}[];notes:{date:string;roomId:string;text:string}[]}
+type DayAnnotation={date:string;note:string;closed:boolean}
+type Data={dayAnnotations?:DayAnnotation[];possibleCancellations?:{id:string;guest:string;reservationNumber:string|null;arrival:string;departure:string;room:string}[];checkedOutIds?:string[];roomStatuses?:{date:string;roomId:string;condition:string;status:string;blocked:boolean}[];start:string;canRemove:boolean;days:string[];rooms:{id:string;name:string}[];cells:Cell[];holds:{date:string;roomId:string}[];notes:{date:string;roomId:string;text:string}[]}
 function shift(day:string,n:number){const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)}
 function pretty(day:string){return new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'))}
 function occupied(c:Cell){return Boolean(c.guest&&c.arrival&&c.departure&&c.date>=c.arrival&&c.date<c.departure)}
@@ -31,12 +32,41 @@ export default function ReservationCalendar({serviceDate}:{serviceDate:string}){
   const [removeBusy,setRemoveBusy]=useState(false)
   const [dismissBusy,setDismissBusy]=useState('')
   const [removeError,setRemoveError]=useState('')
+  const [editingDay,setEditingDay]=useState<string|null>(null)
+  const [dayNote,setDayNote]=useState('')
+  const [dayClosed,setDayClosed]=useState(false)
+  const [daySaveBusy,setDaySaveBusy]=useState(false)
+  const [dayError,setDayError]=useState('')
   const pressTimer=useRef<ReturnType<typeof setTimeout>|null>(null)
   const pressStart=useRef<{x:number;y:number}|null>(null)
   const suppressNextTap=useRef(false)
   function stopLongPress(){
     if(pressTimer.current!==null){clearTimeout(pressTimer.current);pressTimer.current=null}
     pressStart.current=null
+  }
+  function openDayEditor(date:string){
+    setFocusedDate(date)
+    const existing=data?.dayAnnotations?.find(d=>d.date===date)
+    setDayNote(existing?.note||'')
+    setDayClosed(Boolean(existing?.closed))
+    setDayError('')
+    setEditingDay(date)
+  }
+  async function saveDayAnnotation(){
+    if(!editingDay||daySaveBusy)return
+    setDaySaveBusy(true);setDayError('')
+    try{
+      const response=await fetch('/api/reservations/calendar/day-note',{
+        method:'POST',headers:{'content-type':'application/json'},
+        body:JSON.stringify({date:editingDay,note:dayNote,closed:dayClosed})
+      })
+      const result=await response.json().catch(()=>({}))
+      if(!response.ok)throw new Error(result.error||'Could not save calendar day')
+      setEditingDay(null)
+      setReload(v=>v+1)
+      window.dispatchEvent(new CustomEvent('ths:live-data-refresh'))
+    }catch(error:any){setDayError(error?.message||'Could not save calendar day')}
+    finally{setDaySaveBusy(false)}
   }
   function requestRemoval(bar:Cell,room:string){
     if(!data?.canRemove)return
@@ -124,6 +154,7 @@ export default function ReservationCalendar({serviceDate}:{serviceDate:string}){
   const notes=useMemo(()=>new Map((data?.notes||[]).map(n=>[n.date+'|'+n.roomId,n])),[data])
   const roomStatuses=useMemo(()=>new Map((data?.roomStatuses||[]).map(item=>[item.date+'|'+item.roomId,item])),[data])
   const holds=useMemo(()=>new Set((data?.holds||[]).map(h=>h.date+'|'+h.roomId)),[data])
+  const dayAnnotations=useMemo(()=>new Map((data?.dayAnnotations||[]).map(a=>[a.date,a])),[data])
   return <div className="ths-calendar">
     <div className="ths-calendar-toolbar">
       <div><strong>Ops</strong><small>7-day window · 2 previous days by default</small></div>
@@ -158,7 +189,18 @@ export default function ReservationCalendar({serviceDate}:{serviceDate:string}){
     {layout==='grid'&&loading&&!data&&<div className="ths-ops-empty">Loading calendar…</div>}
     {layout==='grid'?(data&&<div ref={scrollRef} className="ths-calendar-scroll" tabIndex={0} aria-label="Scrollable seven-day reservation calendar"><div className="ths-calendar-grid" style={{gridTemplateColumns:'118px repeat(7, minmax(118px, 1fr))'}}>
       <div className="ths-calendar-corner">Room</div>
-      {data.days.map(day=><div data-date={day} className={day===serviceDate?'ths-calendar-day today':'ths-calendar-day'} key={day}>{pretty(day)}</div>)}
+      {data.days.map(day=>{
+       const annotation=dayAnnotations.get(day)
+       return <div data-date={day} className={day===serviceDate?'ths-calendar-day today':'ths-calendar-day'} key={day}>
+        <button type="button" className="ths-calendar-day-edit-trigger" onClick={()=>openDayEditor(day)}
+          title={'Open day note for '+pretty(day)} aria-label={'Edit day note and closed status for '+pretty(day)}
+          style={{display:'flex',flexDirection:'column',alignItems:'center',width:'100%',gap:3,border:0,background:'transparent',color:'inherit',font:'inherit',cursor:'pointer',padding:'6px 2px'}}>
+         <strong>{pretty(day)}</strong>
+         {annotation?.closed&&<span style={{fontSize:11,fontWeight:800,background:'#f8e1df',color:'#963e39',borderRadius:8,padding:'2px 7px'}}>Closed</span>}
+         {annotation?.note&&<span title={annotation.note} style={{fontSize:11,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',maxWidth:'100%',color:'#37647b'}}>Note · {annotation.note}</span>}
+        </button>
+       </div>
+      })}
       {data.rooms.map(room=>{
         const matching=data.cells.filter(c=>c.roomId===room.id)
         const stays=new Map<string,Cell>()
@@ -249,7 +291,9 @@ export default function ReservationCalendar({serviceDate}:{serviceDate:string}){
         </div>
       })}
     </div></div>):<section className="ths-calendar-reservation-cards" aria-label={'Reservation cards for '+pretty(focusedDate)}>
-      <div className="ths-calendar-cards-heading"><strong>{pretty(focusedDate)}</strong><span>{cardsForDate===focusedDate?cardRows.length+' reservations':'Reservations'}</span></div>
+      <div className="ths-calendar-cards-heading"><button type="button" onClick={()=>openDayEditor(focusedDate)} title="Add a day note or mark closed" style={{background:'transparent',border:0,color:'inherit',font:'inherit',fontWeight:800,cursor:'pointer',textAlign:'left'}}>{pretty(focusedDate)} · Edit day</button><span>{cardsForDate===focusedDate?cardRows.length+' reservations':'Reservations'}</span></div>
+       {dayAnnotations.get(focusedDate)?.closed&&<p style={{background:'#fae9e5',color:'#8e403b',borderRadius:8,padding:'9px 12px',fontWeight:750}}>Closed</p>}
+       {dayAnnotations.get(focusedDate)?.note&&<p style={{background:'#e9f3f5',borderRadius:8,padding:'9px 12px',whiteSpace:'pre-wrap'}}>{dayAnnotations.get(focusedDate)?.note}</p>
       {cardsLoading&&<div className="ths-ops-empty" role="status">Loading reservation cards…</div>}
       {cardsError&&<div className="ths-ops-empty" role="alert">{cardsError}</div>}
       {!cardsLoading&&!cardsError&&cardsForDate===focusedDate&&(cardRows.length?
@@ -268,6 +312,21 @@ export default function ReservationCalendar({serviceDate}:{serviceDate:string}){
           }}
         />:<div className="ths-ops-empty">No imported guest reservations for this date. Use Timeline to view available room slots and holds.</div>)}
     </section>}
+    {editingDay&&<div className="ths-calendar-remove-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget&&!daySaveBusy)setEditingDay(null)}}>
+      <section className="ths-calendar-remove-dialog" role="dialog" aria-modal="true" aria-labelledby="ths-day-editor-title">
+        <div className="ths-calendar-remove-title"><div><small>Calendar day details</small><h3 id="ths-day-editor-title">{pretty(editingDay)}</h3></div></div>
+        <label style={{display:'grid',gap:8,margin:'14px 0',fontWeight:700}}>Note for the entire day
+          <textarea rows={4} maxLength={3000} value={dayNote} onChange={e=>setDayNote(e.target.value)} placeholder="e.g. Property maintenance, special event or staffing note" style={{width:'100%',resize:'vertical',border:'1px solid #b9cdd7',borderRadius:10,padding:12,font:'inherit'}}/>
+        </label>
+        <label style={{display:'flex',alignItems:'center',gap:10,fontWeight:700,margin:'14px 0'}}><input type="checkbox" checked={dayClosed} onChange={e=>setDayClosed(e.target.checked)}/> Mark day as Closed</label>
+        <p className="ths-calendar-remove-note">Closed is a calendar planning indicator only. It does not cancel guest bookings, block rooms, or change PMS availability.</p>
+        {dayError&&<p role="alert" className="ths-calendar-remove-error">{dayError}</p>}
+        <div className="ths-calendar-remove-actions">
+          <button type="button" onClick={()=>setEditingDay(null)} disabled={daySaveBusy}>Cancel</button>
+          <button type="button" disabled={daySaveBusy||!data?.canRemove} onClick={()=>void saveDayAnnotation()}>{daySaveBusy?'Saving…':'Save day'}</button>
+        </div>
+      </section>
+    </div>}
     {activeRoom&&<OpsRoomHub key={activeRoom.roomId+'|'+activeRoom.date+'|'+(activeRoom.reservationId||'')+'|'+(activeRoom.editor||'')} roomId={activeRoom.roomId} date={activeRoom.date} reservationId={activeRoom.reservationId} initialEditor={activeRoom.editor||null} onClose={()=>setActiveRoom(null)} onUpdate={()=>setReload(n=>n+1)}/>}
     {removeTarget&&<div className="ths-calendar-remove-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget&&!removeBusy)setRemoveTarget(null)}}>
       <section className="ths-calendar-remove-dialog" role="dialog" aria-modal="true" aria-labelledby="ths-calendar-remove-title">
