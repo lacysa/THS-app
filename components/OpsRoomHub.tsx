@@ -4,7 +4,7 @@ import {AlertTriangle,Ban,BedDouble,Check,ChevronDown,ChevronRight,Clock3,DoorOp
 import OpsActivityLog from '@/components/OpsActivityLog'
 import StaffAssignmentSelect from '@/components/StaffAssignmentSelect'
 import type { AssignmentStaff } from '@/lib/assignment-staff'
-import {derivedLiveCondition,isCheckoutAwaitingOut} from '@/lib/room-state'
+import {derivedLiveCondition,isCheckoutAwaitingOut,roomServiceTask} from '@/lib/room-state'
 
 type Stay={id:string;reservation_number:string|null;guest_name:string|null;accompanying_guest:string|null;guest_phone:string|null;arrival_date:string|null;checkout_date:string|null;occupancy:number|null;rate_plan:string|null;check_in_time:string|null;products_raw:string|null;dietary_restrictions:string|null;guest_comments:string|null;innkeeper_notes:string|null;reason_for_visit:string|null}
 type Daily={assigned_to:string|null;notes:string|null;reservation_status:string|null;service_type:string|null;clean_order:number|null;room_condition:string|null;strip_hold:string|null;strip_status?:string|null;stripped_at?:string|null;complete:boolean|null;ready_for_inspection:boolean|null;inspected:boolean|null;inspection_signed_by?:string|null;inspected_at:string|null;check_issue_open:boolean|null;check_issue_note:string|null;breakfast_tag:boolean|null;late_arrival:boolean|null;housekeeper_attested_by:string|null;refresh_completed_initials:string|null;foh_signed_by?:string|null;ha_signed_by?:string|null}
@@ -48,6 +48,8 @@ export default function OpsRoomHub({roomId,date,reservationId,onClose,onUpdate,i
  const [sections,setSections]=useState<Record<View,boolean>>({room:initialView==='room',guest:initialView==='guest',log:initialView==='log'})
  const toggleSection=(key:View)=>{setSections({room:key==='room',guest:key==='guest',log:key==='log'});setActiveEditor(null)}
  const [activeEditor,setActiveEditor]=useState<Editor>(initialEditor)
+ const tubEditorRef=useRef<HTMLElement|null>(null)
+ useEffect(()=>{if(activeEditor==='tub_assignee')tubEditorRef.current?.scrollIntoView({block:'nearest',behavior:'smooth'})},[activeEditor,data])
  const [roomNotes,setRoomNotes]=useState('')
  const [mentionSearch,setMentionSearch]=useState<string|null>(null)
  const roomNoteInput=useRef<HTMLTextAreaElement|null>(null)
@@ -164,6 +166,8 @@ export default function OpsRoomHub({roomId,date,reservationId,onClose,onUpdate,i
  const canInspect=Boolean(data?.permissions.canInspect)
  const canEditBlankets=Boolean(data?.permissions.canEditBlankets)
  const blocked=Boolean(daily?.strip_hold?.toLowerCase().includes('hold')||daily?.reservation_status?.toLowerCase()==='blocked'||daily?.room_condition==='Blocked')
+ const tubUnavailable=blocked||isStayover||String(daily?.room_condition||'').trim().toLowerCase()==='occupied'||Boolean(daily&&isCheckoutAwaitingOut({reservationStatus:daily.reservation_status,serviceType:daily.service_type}))
+ const tubIncluded=Boolean(daily&&!daily.complete&&roomServiceTask({reservationStatus:daily.reservation_status,serviceType:daily.service_type,stripHold:daily.strip_hold,roomCondition:daily.room_condition})==='full')
  const serviceCode=String(daily?.service_type||'').trim().toUpperCase()
  const stripStatus=String(daily?.strip_status||'').toLowerCase()==='cleared'?'':String(daily?.strip_status||'').toLowerCase()
  const markedOut=/^OUT(?:-[A-Z]{2,4})?$/.test(serviceCode)
@@ -466,16 +470,10 @@ export default function OpsRoomHub({roomId,date,reservationId,onClose,onUpdate,i
        </div>:<small className="ops-hub-muted">Inspection actions are available to authorized team members.</small>}
        {!daily.inspected&&!data.inspectionReady&&!daily.check_issue_open&&<small className="ops-hub-muted">The room must be submitted for inspection before it can pass or fail.</small>}
       </div>}
-      {activeEditor&&daily&&<section className="ops-hub-quick-editor" aria-label="Room card editor">
+      {activeEditor&&activeEditor!=='tub_assignee'&&daily&&<section className="ops-hub-quick-editor" aria-label="Room card editor">
        <div className="ops-hub-quick-head"><strong>{({condition:'Change condition',activity:'Change activity',housekeeper:'Assign housekeeper',tub_assignee:'Assign tub-only cleaning',inspection:'Room inspection',service:'Choose service',out:'OUT status',tip_envelope:'Tip envelope collection',packages:'Room packages',clean_order:'Cleaning order',room_notes:'Room notes'} as Record<string,string>)[activeEditor]}</strong><button type="button" aria-label="Close editor" onClick={()=>setActiveEditor(null)}><X size={17}/></button></div>
        {activeEditor==='condition'&&canManage&&<><div className="ops-hub-choices">{conditions.map(value=><button type="button" key={value} disabled={busy} aria-pressed={daily.room_condition===value} className={daily.room_condition===value?'is-current':''} onClick={()=>void changeCondition(value)}><span>{value}</span>{daily.room_condition===value&&<Check size={16}/>}</button>)}</div><small className="ops-hub-muted">Selecting Ready or Vacant (Clean) records your management approval. Ready for Room Check sends the room for inspection. Dirty and Cleaning reopen cleaning without deleting correction notes.</small></>}
        {activeEditor==='activity'&&canManage&&<><div className="ops-hub-choices">{activities.map(value=><button type="button" key={value} disabled={busy} aria-pressed={daily.reservation_status===value} className={daily.reservation_status===value?'is-current':''} onClick={()=>void changeActivity(value)}><span>{value}</span>{daily.reservation_status===value&&<Check size={16}/>}</button>)}</div><small>Operational status only; the PMS booking is unchanged.</small></>}
-       {activeEditor==='tub_assignee'&&canManage&&data.tubCleanPending&&<div className="ops-hub-inline-form">
-        <p className="ops-hub-muted">{data.tubCleanDue?'Assign the tub-only cleaner or remove a task added in error.':'This tub request is on hold while the room is occupied or blocked. It is not counted as work due today.'} Removing it does not mark the tub cleaned.</p>
-        {data.tubCleanDue&&<><StaffAssignmentSelect staff={data.staff||[]} housekeepingOnly value={data.serviceDetails?.tub_clean_assigned_to||''} label="Assign tub-only cleaner" disabled={busy} onChange={name=>void assignTubOnly(name)} style={{width:'100%',minHeight:46,padding:'10px 12px',borderRadius:11,border:'1px solid #b9d1d7',background:'#fff',color:'#253f4d',fontWeight:600,fontSize:15}}/>
-        <button type="button" className="ops-hub-secondary" disabled={busy} onClick={()=>void serviceAction('tubComplete')}><Check size={15}/> Mark tub cleaned</button></>}
-        <button type="button" className="ops-hub-secondary" disabled={busy} onClick={()=>{if(window.confirm('Remove this pending tub clean without marking it complete?'))void serviceAction('tubCancel')}}><X size={15}/> Remove tub task</button>
-       </div>}
        {activeEditor==='housekeeper'&&canManage&&<><StaffAssignmentSelect staff={data.staff||[]} value={tubOnlyAssignment?String(data.serviceDetails?.tub_clean_assigned_to||daily.assigned_to||''):daily.assigned_to||''} label={tubOnlyAssignment?'Assign tub-only cleaner':'Assign housekeeper'} disabled={busy} onChange={name=>void assignHousekeeper(name)} style={{width:'100%',minHeight:46,padding:'10px 12px',borderRadius:11,border:'1px solid #b9d1d7',background:'#fff',color:'#253f4d',fontWeight:600,fontSize:15}}/>{isStayover&&<small>Historical cleaner and date are retained. Assigning staff does not mark a clean complete.</small>}</>}
        {activeEditor==='out'&&canManage&&<div className="ops-hub-inline-form">
         <p className="ops-hub-muted">{envelopeCollected?'Envelope collection is currently recorded under '+envelopeInitials+'. Clearing OUT will also remove its collected indicator.':'The room is marked OUT. You can clear it if this was a mistake.'}</p>
@@ -542,14 +540,28 @@ export default function OpsRoomHub({roomId,date,reservationId,onClose,onUpdate,i
        <button type="button" className={'ops-hub-quick-action'+(stripStatus?' selected':'')} disabled={!canManage||!daily||busy} aria-pressed={Boolean(stripStatus)} onClick={()=>void updateStrip(stripStatus?'clear':'request')} aria-label={stripStatus==='stripped'?'Clear stripped status':stripStatus==='needed'?'Cancel room strip':'Request room strip'}>
         <span className="ops-hub-quick-icon"><BedDouble size={18}/></span><span className="ops-hub-quick-name">Strip Room</span><small>{stripStatus==='stripped'?'Stripped · clear':stripStatus==='needed'?'Requested · cancel':'Request strip'}</small>{Boolean(stripStatus)&&<Check size={14} className="ops-hub-quick-check"/>}
        </button>
-       <button type="button" className={'ops-hub-quick-action'+(data.tubCleanDue?' selected':'')+(data.serviceDetails?.tub_clean_completed_at?' ops-hub-complete-card':'')} disabled={!canManage||!daily||busy||(blocked&&!data.tubCleanPending)} onClick={()=>data.tubCleanPending?setActiveEditor(v=>v==='tub_assignee'?null:'tub_assignee'):void serviceAction(data.serviceDetails?.tub_clean_completed_at?'tubReopen':'tubRequest')}>
+       <button type="button" className={'ops-hub-quick-action'+(data.tubCleanDue?' selected':'')+(data.serviceDetails?.tub_clean_completed_at?' ops-hub-complete-card':'')} disabled={!canManage||!daily||busy} aria-expanded={activeEditor==='tub_assignee'} onClick={()=>{setError('');setMessage('');setActiveEditor(v=>v==='tub_assignee'?null:'tub_assignee')}}>
         <span className="ops-hub-quick-icon">🛁</span><span className="ops-hub-quick-name">Tub clean</span><small>{data.serviceDetails?.tub_clean_completed_at?'Done · reopen':data.tubCleanPending?(data.tubCleanDue?(data.serviceDetails?.tub_clean_assigned_to?'Tub only · '+data.serviceDetails.tub_clean_assigned_to:'Assign tub only'):'Pending · room unavailable'):'Request'}</small>
        </button>
        <button type="button" className={'ops-hub-quick-action'+(data.serviceDetails?.tray_returned_at?' ops-hub-complete-card':'')} disabled={!canManage||!daily||busy} onClick={()=>void serviceAction(data.serviceDetails?.tray_returned_at?'trayReset':'trayReturned')}>
         <span className="ops-hub-quick-icon"><Check size={18}/></span><span className="ops-hub-quick-name">Breakfast tray</span><small>{data.serviceDetails?.tray_returned_at?'Returned · undo':'Mark returned'}</small>
        </button>
        </div>
-       <div className="ops-hub-secondary-actions" aria-label="Additional room actions" style={{display:'flex',gap:7,flexWrap:'wrap',marginTop:9}}>
+       {activeEditor==='tub_assignee'&&canManage&&daily&&<section ref={tubEditorRef} className="ops-hub-quick-editor" aria-label="Tub clean management">
+         <div className="ops-hub-quick-head"><strong>Tub clean</strong><button type="button" aria-label="Close tub clean menu" onClick={()=>setActiveEditor(null)}><X size={17}/></button></div>
+         {error&&<p className="ops-hub-error" role="alert">{error}</p>}
+         {message&&<p className="ops-hub-success" role="status">{message}</p>}
+         <div className="ops-hub-inline-form">
+          {data.tubCleanPending?<>{data.tubCleanDue?<><p className="ops-hub-muted">Assign a tub-only cleaner or record completion without changing the room condition.</p>
+          <StaffAssignmentSelect staff={data.staff||[]} housekeepingOnly value={data.serviceDetails?.tub_clean_assigned_to||''} label="Assign tub-only cleaner" disabled={busy} onChange={name=>void run('/api/ops/room-details',{roomId,date,action:'tubAssign',assignedTo:name},name?'Tub-only clean assigned to '+name:'Tub-only assignment cleared')} style={{width:'100%',minHeight:46,padding:'10px 12px',borderRadius:11,border:'1px solid #b9d1d7',background:'#fff',color:'#253f4d',fontWeight:600,fontSize:15}}/>
+          <button type="button" className="ops-hub-secondary" disabled={busy} onClick={()=>void serviceAction('tubComplete')}><Check size={15}/> Mark tub cleaned</button></>:<p className="ops-hub-muted">This request is on hold while the room is unavailable or scheduled for a full clean.</p>}
+          <button type="button" className="ops-hub-secondary" disabled={busy} onClick={()=>{if(window.confirm('Remove this pending tub clean without marking it complete?'))void serviceAction('tubCancel')}}><X size={15}/> Remove tub task</button></>:<>
+          {data.serviceDetails?.tub_clean_completed_at&&<p className="ops-hub-good"><Check size={15}/> Tub cleaned</p>}
+          {tubUnavailable?<p className="ops-hub-muted">Tub-only cleaning is unavailable until the room is vacant and unblocked.</p>:tubIncluded?<p className="ops-hub-muted">Tub cleaning is included in the scheduled full room clean. No separate task is needed.</p>:<button type="button" className="ops-hub-primary" disabled={busy} onClick={()=>void serviceAction(data.serviceDetails?.tub_clean_completed_at?'tubReopen':'tubRequest')}>{data.serviceDetails?.tub_clean_completed_at?'Reopen tub clean':'Request tub clean'}</button>}
+          </>}
+         </div>
+        </section>}
+        <div className="ops-hub-secondary-actions" aria-label="Additional room actions" style={{display:'flex',gap:7,flexWrap:'wrap',marginTop:9}}>
         {canManage&&<button type="button" className="ops-hub-secondary" disabled={busy||!daily} onClick={()=>setActiveEditor(v=>v==='room_notes'?null:'room_notes')}>Room notes{daily?.notes?.trim()?' · Added':''}</button>}
         {canManage&&<button type="button" className="ops-hub-secondary" disabled={busy||!daily} onClick={()=>setActiveEditor(v=>v==='packages'?null:'packages')}>Packages{selectedPackageNames.length?' · '+selectedPackageNames.length:''}</button>}
 
