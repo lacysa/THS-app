@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Bold, CheckCircle2, Eye, FileText, List, Printer, RefreshCw, Save, Underline } from 'lucide-react'
+import { Bold, CheckCircle2, Eye, FileText, List, Printer, RefreshCw, Save, Search, Underline, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import {normalizeDessertEntries,resolveDessertAssignments,type DessertEntry} from '@/lib/shift-desserts'
 
@@ -46,6 +46,7 @@ type Report = {
 
 type HandoffCategory = 'urgent' | 'followUp' | 'guestRequest' | 'informational' | 'completed'
 type HandoffItem = {key:string;title:string;detail:string;category:HandoffCategory}
+type SearchResult = {date:string;shift:string;status:string;section:string;excerpt:string;source:'report'|'staff-note'}
 
 const handoffCategories:{id:HandoffCategory;label:string}[] = [
   {id:'urgent',label:'Urgent'},
@@ -185,6 +186,11 @@ export default function ShiftReportBoard() {
   const [dessertRoomIds,setDessertRoomIds]=useState<string[]>([])
   const [editingDessertId,setEditingDessertId]=useState('')
   const [dessertSaving,setDessertSaving]=useState(false)
+  const [searchQuery,setSearchQuery]=useState('')
+  const [searchResults,setSearchResults]=useState<SearchResult[]>([])
+  const [searchTotal,setSearchTotal]=useState(0)
+  const [searching,setSearching]=useState(false)
+  const [searchError,setSearchError]=useState('')
 
 
   type StaffNote={section:string;staff_member_id:string;content:string;name:string;initials:string}
@@ -298,6 +304,31 @@ export default function ShiftReportBoard() {
   }
 
   useEffect(()=>{ void load() },[date,shift])
+
+  useEffect(()=>{
+    const query=searchQuery.trim()
+    if(query.length<2){setSearchResults([]);setSearchTotal(0);setSearching(false);setSearchError('');return}
+    const controller=new AbortController()
+    const timer=window.setTimeout(async()=>{
+      setSearching(true);setSearchError('')
+      try{
+        const response=await fetch('/api/shift-reports/search?q='+encodeURIComponent(query),{cache:'no-store',signal:controller.signal})
+        const data=await response.json().catch(()=>({}))
+        if(!response.ok)throw new Error(data.error||'Could not search shift reports.')
+        setSearchResults(data.results||[]);setSearchTotal(Number(data.total||0))
+      }catch(error:any){
+        if(error?.name!=='AbortError'){setSearchError(error?.message||'Could not search shift reports.');setSearchResults([]);setSearchTotal(0)}
+      }finally{if(!controller.signal.aborted)setSearching(false)}
+    },300)
+    return()=>{window.clearTimeout(timer);controller.abort()}
+  },[searchQuery])
+
+  function openSearchResult(result:SearchResult){
+    setDate(result.date);setShift(result.shift)
+    setTab(result.section.toLocaleLowerCase().includes('management')?'management':'report')
+    setSearchQuery('');setSearchResults([]);setSearchTotal(0)
+    window.scrollTo({top:0,behavior:'smooth'})
+  }
 
   const dessertDetails=resolveDessertAssignments(dessertEntries,(auto.tomorrowDessertRooms||[]).map((room:any)=>({
     roomId:String(room.roomId),roomName:String(room.roomName)
@@ -764,6 +795,34 @@ export default function ShiftReportBoard() {
         <span>Status</span>
         <strong>{report?.status || 'Draft'}</strong>
       </div>
+    </section>
+
+    <section className="shift-history-search no-print" aria-label="Search all shift reports">
+      <div className="shift-history-search-box">
+        <Search size={18} aria-hidden="true"/>
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={event=>setSearchQuery(event.target.value)}
+          placeholder="Search all shift reports…"
+          aria-label="Search all shift reports"
+          aria-describedby="shift-search-help"
+        />
+        {searching&&<span className="shift-search-progress">Searching…</span>}
+        {searchQuery&&<button type="button" aria-label="Clear shift report search" onClick={()=>setSearchQuery('')}><X size={17}/></button>}
+      </div>
+      <span id="shift-search-help" className="shift-search-help">Searches every saved date, report section, staff note, and dessert entry.</span>
+      {searchQuery.trim().length>=2&&<div className="shift-search-results" role="region" aria-live="polite" aria-label="Shift report search results">
+        {searchError?<div className="shift-search-empty">{searchError}</div>
+        :!searching&&!searchResults.length?<div className="shift-search-empty">No shift reports matched “{searchQuery.trim()}”.</div>
+        :<>
+          <div className="shift-search-summary">{searching?'Searching all reports…':`${searchTotal} match${searchTotal===1?'':'es'}${searchTotal>searchResults.length?` · showing first ${searchResults.length}`:''}`}</div>
+          {searchResults.map((result,index)=><button type="button" className="shift-search-result" key={`${result.date}-${result.shift}-${result.section}-${index}`} onClick={()=>openSearchResult(result)}>
+            <span className="shift-search-result-date">{result.date}<small>{result.shift} · {result.status}</small></span>
+            <span className="shift-search-result-copy"><strong>{result.section}</strong><span>{result.excerpt}</span></span>
+          </button>)}
+        </>}
+      </div>}
     </section>
 
     <div className="shift-toolbar no-print module-pretty-toolbar">
