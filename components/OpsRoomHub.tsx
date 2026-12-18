@@ -4,7 +4,7 @@ import {AlertTriangle,Ban,BedDouble,Check,ChevronDown,ChevronRight,Clock3,DoorOp
 import OpsActivityLog from '@/components/OpsActivityLog'
 import StaffAssignmentSelect from '@/components/StaffAssignmentSelect'
 import type { AssignmentStaff } from '@/lib/assignment-staff'
-import {derivedLiveCondition,isCheckoutAwaitingOut,roomServiceTask} from '@/lib/room-state'
+import {derivedLiveCondition,isCheckoutAwaitingOut} from '@/lib/room-state'
 
 type Stay={id:string;reservation_number:string|null;guest_name:string|null;accompanying_guest:string|null;guest_phone:string|null;arrival_date:string|null;checkout_date:string|null;occupancy:number|null;rate_plan:string|null;check_in_time:string|null;products_raw:string|null;dietary_restrictions:string|null;guest_comments:string|null;innkeeper_notes:string|null;reason_for_visit:string|null}
 type Daily={assigned_to:string|null;notes:string|null;reservation_status:string|null;service_type:string|null;clean_order:number|null;room_condition:string|null;strip_hold:string|null;strip_status?:string|null;stripped_at?:string|null;complete:boolean|null;ready_for_inspection:boolean|null;inspected:boolean|null;inspection_signed_by?:string|null;inspected_at:string|null;check_issue_open:boolean|null;check_issue_note:string|null;breakfast_tag:boolean|null;late_arrival:boolean|null;housekeeper_attested_by:string|null;refresh_completed_initials:string|null;foh_signed_by?:string|null;ha_signed_by?:string|null}
@@ -167,7 +167,6 @@ export default function OpsRoomHub({roomId,date,reservationId,onClose,onUpdate,i
  const canEditBlankets=Boolean(data?.permissions.canEditBlankets)
  const blocked=Boolean(daily?.strip_hold?.toLowerCase().includes('hold')||daily?.reservation_status?.toLowerCase()==='blocked'||daily?.room_condition==='Blocked')
  const tubUnavailable=blocked||isStayover||String(daily?.room_condition||'').trim().toLowerCase()==='occupied'||Boolean(daily&&isCheckoutAwaitingOut({reservationStatus:daily.reservation_status,serviceType:daily.service_type}))
- const tubIncluded=Boolean(daily&&!daily.complete&&roomServiceTask({reservationStatus:daily.reservation_status,serviceType:daily.service_type,stripHold:daily.strip_hold,roomCondition:daily.room_condition})==='full')
  const serviceCode=String(daily?.service_type||'').trim().toUpperCase()
  const stripStatus=String(daily?.strip_status||'').toLowerCase()==='cleared'?'':String(daily?.strip_status||'').toLowerCase()
  const markedOut=/^OUT(?:-[A-Z]{2,4})?$/.test(serviceCode)
@@ -557,7 +556,7 @@ export default function OpsRoomHub({roomId,date,reservationId,onClose,onUpdate,i
           <button type="button" className="ops-hub-secondary" disabled={busy} onClick={()=>void serviceAction('tubComplete')}><Check size={15}/> Mark tub cleaned</button></>:<p className="ops-hub-muted">This request is on hold while the room is unavailable or scheduled for a full clean.</p>}
           <button type="button" className="ops-hub-secondary" disabled={busy} onClick={()=>{if(window.confirm('Remove this pending tub clean without marking it complete?'))void serviceAction('tubCancel')}}><X size={15}/> Remove tub task</button></>:<>
           {data.serviceDetails?.tub_clean_completed_at&&<p className="ops-hub-good"><Check size={15}/> Tub cleaned</p>}
-          {tubUnavailable?<p className="ops-hub-muted">Tub-only cleaning is unavailable until the room is vacant and unblocked.</p>:tubIncluded?<p className="ops-hub-muted">Tub cleaning is included in the scheduled full room clean. No separate task is needed.</p>:<button type="button" className="ops-hub-primary" disabled={busy} onClick={()=>void serviceAction(data.serviceDetails?.tub_clean_completed_at?'tubReopen':'tubRequest')}>{data.serviceDetails?.tub_clean_completed_at?'Reopen tub clean':'Request tub clean'}</button>}
+          {tubUnavailable?<p className="ops-hub-muted">Tub-only cleaning is unavailable until the room is vacant and unblocked.</p>:<button type="button" className="ops-hub-primary" disabled={busy} onClick={()=>void serviceAction(data.serviceDetails?.tub_clean_completed_at?'tubReopen':'tubRequest')}>{data.serviceDetails?.tub_clean_completed_at?'Reopen tub clean':'Request tub clean'}</button>}
           </>}
          </div>
         </section>}

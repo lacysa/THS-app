@@ -96,7 +96,7 @@ export default function TodaysCleans({mode='cleans',initialDate,initialRoomId}:{
    const tub=Boolean(r.tubCleanDue)
    const tubAssigned=String(r.tubAssignedTo||'').trim()
    if(strip&&(showTeam||same(r.assignedTo||'')))result.push({...r,taskKind:'strip'})
-   if(tub&&!needsFullClean(r)&&(showTeam?true:Boolean(tubAssigned&&same(tubAssigned))))result.push({...r,taskKind:'tub'})
+   if(tub&&(showTeam?true:Boolean(tubAssigned&&same(tubAssigned))))result.push({...r,taskKind:'tub'})
    if(needsFullClean(r)&&!strip&&(showTeam||same(r.assignedTo||'')))result.push({...r,taskKind:'clean'})
   }
   return result
@@ -181,7 +181,7 @@ export default function TodaysCleans({mode='cleans',initialDate,initialRoomId}:{
     {r.notes&&<p className="ths-clean-notes">{r.notes}</p>}
     {r.correctionHistory?.length? <div className="ths-cleans-correction-history"><strong>Inspection issues &amp; fixes</strong>{r.correctionHistory.map(item=><div key={item.id}><strong>{item.type==='fixed'?'Fix recorded':'Inspection issue'}</strong><p>{item.note}</p></div>)}</div>:null}
     {mode==='cleans'&&!(task==='tub'?r.tubAssignedTo:r.assignedTo)?.trim()&&<p className="ths-clean-detail"><strong>Needs housekeeping assignment</strong></p>}
-    <p className="ths-clean-status">{task==='tub'?'Tub clean due · room stays clean':task==='strip'?'Strip requested · ready to strip':failed?(done?'Correction submitted · awaiting reinspection':'Inspection failed · correction needed'):passed?'Inspection passed':done?(mode==='refreshes'?'Refresh complete':'Finished · sent for inspection'):waiting?'Waiting for guest OUT and room strip':orderLocked?'Finish your earlier numbered room first':inProgress?'Cleaning in progress':'Ready to clean'}</p>
+    <p className="ths-clean-status">{task==='tub'?'Tub clean due · room condition unchanged':task==='strip'?'Strip requested · ready to strip':failed?(done?'Correction submitted · awaiting reinspection':'Inspection failed · correction needed'):passed?'Inspection passed':done?(mode==='refreshes'?'Refresh complete':'Finished · sent for inspection'):waiting?'Waiting for guest OUT and room strip':orderLocked?'Finish your earlier numbered room first':inProgress?'Cleaning in progress':'Ready to clean'}</p>
 
     {mode==='cleans'&&<div className="ths-blanket-inline" style={{borderColor:blankets[r.roomId]?'#79b996':'#dfc17b',background:blankets[r.roomId]?'#edf8ef':'#fff7e6'}}><span>{blankets[r.roomId]?'Blankets replaced this week · confirmed '+new Date(blankets[r.roomId].changedAt).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/Detroit'}):'Weekly blanket replacement not yet confirmed'}</span>{!blankets[r.roomId]&&canWorkRoom&&<button type="button" disabled={readOnly||Boolean(busy)} onClick={()=>void markBlanket(r)}>Confirm blankets replaced</button>}</div>}
     {canWorkRoom&&!(hospitalityAssistant&&teamDisplay)&&!readOnly&&!orderLocked&&r.hasDailyRecord!==false&&(

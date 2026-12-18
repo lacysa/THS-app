@@ -70,16 +70,8 @@ export async function loadTubTaskStates(admin:ReturnType<typeof createSupabaseAd
   const requestDate=String(lastRequest?.service_date||'')
   const requestOrigin=history.find(day=>day.service_date===requestDate)
   const originStatus=requestOrigin?pmsStatus(requestOrigin):''
-  const originCondition=String(requestOrigin?.room_condition||'').trim().toLowerCase()
-  const originFullClean=Boolean(requestOrigin&&roomServiceTask({
-   reservationStatus:requestOrigin.reservation_status,
-   serviceType:requestOrigin.service_type,
-   stripHold:requestOrigin.strip_hold,
-   roomCondition:requestOrigin.room_condition
-  })==='full'&&!requestOrigin.complete)
-  const validManualOrigin=Boolean(requestOrigin&&
-   (originStatus==='vacant'||(originStatus==='arrival'&&['vacant (clean)','ready','room ready','ready for guest'].includes(originCondition)))&&
-   !originFullClean)
+  // A manager can request separate tub service even with a blank condition or another task.
+  const validManualOrigin=originStatus==='vacant'||originStatus==='arrival'
   const guestSinceRequest=history.some(day=>String(day.service_date)>requestDate&&
    ['arrival','stayover','checkout','out/in'].includes(pmsStatus(day)))
   const manualPending=Boolean(requestAt&&validManualOrigin&&!guestSinceRequest&&
@@ -102,7 +94,7 @@ export async function loadTubTaskStates(admin:ReturnType<typeof createSupabaseAd
   const physicallyOccupied=Boolean(current&&['stayover','checkout','out/in'].includes(pmsStatus(current)))
   const serviceable=Boolean(current)&&!hold&&!physicallyOccupied&&
    !['blocked','stayover'].includes(status)&&
-   !['blocked','occupied'].includes(condition)&&!fullCleanDue
+   !['blocked','occupied'].includes(condition)&&(manualPending||!fullCleanDue)
   const completed=Boolean(currentTask?.tub_clean_completed_at)
   const pending=!completed&&(manualPending||autoDue)
   const carriedAssignee=manualPending?taskHistory.find(task=>
