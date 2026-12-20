@@ -45,7 +45,7 @@ export async function GET(req:NextRequest){
   }
  const staffName=hidden?(await admin.from('staff_members').select('name').eq('auth_user_id',gate.access.userId).maybeSingle()).data?.name||'':''
  const linksByRoom=new Map((linksResult.data||[]).map(l=>[l.room_id,l.reservation_status]))
- return NextResponse.json({rooms:(result.data||[]).map((r:any)=>hidden&&nameOnlyRoom(r,linksByRoom.get(r.room_id),staffName,tubStates.get(String(r.room_id))?.assignedTo)?{roomId:String(r.room_id),nameOnly:true,assignedTo:roomStaff(r.assigned_to,tubStates.get(String(r.room_id))?.assignedTo)}:({
+ return NextResponse.json({rooms:(result.data||[]).map((r:any)=>hidden&&nameOnlyRoom(r,linksByRoom.get(r.room_id),staffName,tubStates.get(String(r.room_id))?.assignedTo)?{roomId:String(r.room_id),nameOnly:true,roomNotes:String(r.notes||''),assignedTo:roomStaff(r.assigned_to,tubStates.get(String(r.room_id))?.assignedTo)}:({
   nameOnly:false,
   roomId:String(r.room_id),expectedArrivalTime:expectedTimes.get(String(r.room_id))||'',assignedTo:String(r.assigned_to||''),cleanOrder:r.clean_order==null?null:Number(r.clean_order),roomNotes:String(r.notes||''),breakfastTag:Boolean(r.breakfast_tag),operationalStatus:String(r.reservation_status||''),
   stripHold:String(r.strip_hold||''),lateArrival:Boolean(r.late_arrival),serviceType:String(r.service_type||''),

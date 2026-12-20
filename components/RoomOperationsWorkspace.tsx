@@ -257,7 +257,7 @@ export default function RoomOperationsWorkspace({serviceDate,todayDate,rows,canM
   return {all:liveRows.length,Arrival:count('Arrival')+count('Out/In'),Stayover:count('Stayover'),Checkout:count('Checkout'),'Out/In':count('Out/In'),Vacant:count('Vacant')}
  },[liveRows])
  const filtered=useMemo(()=>liveRows.filter(row=>{
-  if(row.nameOnly)return category==='all'&&!conditionsOnly&&[row.roomName,row.assignedTo||''].some(v=>v.toLowerCase().includes(query.trim().toLowerCase()))
+  if(row.nameOnly)return category==='all'&&!conditionsOnly&&[row.roomName,row.assignedTo||'',row.roomNotes||''].some(v=>v.toLowerCase().includes(query.trim().toLowerCase()))
   if(category!=='all'&&!(category==='Arrival'?['Arrival','Out/In'].includes(reservationType(row)):reservationType(row)===category))return false
   if(conditionsOnly&&!/dirty|issue|blocked|not confirmed/i.test(roomCondition(row))&&!row.checkIssueOpen&&!hasUnassignedService(row))return false
   const guest=activeGuest(row,serviceDate)?.guest_name||''
@@ -326,7 +326,7 @@ export default function RoomOperationsWorkspace({serviceDate,todayDate,rows,canM
       {['Room','Service',occupancyOnly?'Guest in room':'Guest','Housekeeper','Live condition','Blankets','Details'].map(label=><th key={label} scope="col" style={{padding:'12px 14px',whiteSpace:'nowrap',borderBottom:'1px solid #dce5e9'}}>{label}</th>)}
      </tr></thead>
      <tbody>{filtered.map(row=>{
-      if(row.nameOnly)return <tr key={row.roomId} style={{borderBottom:'1px solid #e7edf0'}}><th scope="row" style={{padding:'12px 14px'}}>{row.roomName}</th><td colSpan={2}/><td style={{padding:'12px 14px'}}>{row.assignedTo}</td><td colSpan={3}/></tr>
+      if(row.nameOnly)return <tr key={row.roomId} style={{borderBottom:'1px solid #e7edf0'}}><th scope="row" style={{padding:'12px 14px'}}>{row.roomName}</th><td colSpan={2}/><td style={{padding:'12px 14px'}}>{row.assignedTo}</td><td colSpan={3} style={{padding:'12px 14px',whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{row.roomNotes?.trim()&&<span className="ths-ops-note-preview">{row.roomNotes}</span>}</td></tr>
       const type=reservationType(row)
       const condition=roomCondition(row)
       const tone=conditionTone(condition)
@@ -370,7 +370,7 @@ export default function RoomOperationsWorkspace({serviceDate,todayDate,rows,canM
    {correctionNotesError&&<p role="alert" style={{color:'#9a4646',fontSize:12}}>Correction notes could not be loaded. Refresh Room Operations to try again.</p>}
    {effectiveDisplayMode==='cards'&&<div className="ths-ops-room-list">
     {filtered.map(row=>{
-     if(row.nameOnly)return <div className="ths-ops-room-row ths-ops-room-card" key={row.roomId}><strong>{row.roomName}</strong>{row.assignedTo&&<span>Assigned: {row.assignedTo}</span>}</div>
+     if(row.nameOnly)return <div className="ths-ops-room-row ths-ops-room-card" key={row.roomId}><strong>{row.roomName}</strong>{row.assignedTo&&<span>Assigned: {row.assignedTo}</span>}{row.roomNotes?.trim()&&<span className="ths-ops-card-note" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{row.roomNotes}</span>}</div>
      const type=reservationType(row)
      const condition=roomCondition(row)
      const guest=activeGuest(row,serviceDate)

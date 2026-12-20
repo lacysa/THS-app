@@ -64,7 +64,7 @@ export default async function ReservationsPage({searchParams}:{searchParams:Prom
     const link=linksByRoom.get(roomId)||{}
     const current=housekeepingByRoom.get(roomId)||{}
     if(hidden&&nameOnlyRoom(current,link.reservation_status,staffName,(opsDetailsRes.data||[]).find(r=>r.room_id===roomId)?.tub_clean_assigned_to))
-      return {roomId,roomName:roomNameById.get(roomId)||'Room',nameOnly:true,assignedTo:roomStaff(current.assigned_to,(opsDetailsRes.data||[]).find(r=>r.room_id===roomId)?.tub_clean_assigned_to)}
+      return {roomId,roomName:roomNameById.get(roomId)||'Room',nameOnly:true,roomNotes:String(current.notes||''),assignedTo:roomStaff(current.assigned_to,(opsDetailsRes.data||[]).find(r=>r.room_id===roomId)?.tub_clean_assigned_to)}
     const currentCondition=conditionForDay(current,carryConditions.get(roomId)||'')
     return {
       roomId,
