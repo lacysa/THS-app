@@ -762,3 +762,47 @@
   .rooms-workspace-tabs{display:flex;width:100%}
   .rooms-filter-picker{width:100%}
 }
+
+/* Light housekeeping panels must not inherit the shell's dark-theme text. */
+@media screen {
+  .ths-unified-operations .ths-ops-full-table :is(th,td) {
+    color:#223c4b !important;
+    background-color:#fff;
+  }
+  .ths-unified-operations .ths-ops-full-table th {
+    background-color:#f0f6f8;
+  }
+  .ths-unified-operations .ths-ops-full-table tbody tr:is(:hover,:focus-visible) > * {
+    background-color:#e5f3f4;
+  }
+  .ths-unified-operations .ths-ops-search input::placeholder {
+    color:currentColor;
+    opacity:.8;
+  }
+  .ths-unified-operations .ths-ops-room-card,
+  .ths-cleans .ths-clean-card,
+  .ths-cleans .ths-refresh-claim-row {
+    background-color:#fff;
+    color:#203b4b;
+  }
+  .ths-unified-operations .ths-ops-room-card :is(.ths-ops-card-value,.ths-ops-room-name,.ths-ops-card-label),
+  .ths-unified-operations .ths-blankets-week-summary,
+  .ths-cleans :is(.ths-clean-detail,.ths-clean-status,.ths-clean-head,.ths-cleans-empty,.ths-cleans-hero,.ths-blanket-inline) {
+    color:#284657 !important;
+  }
+  .hki-workspace :is(.hki-room-card,.hki-header,.hki-empty),
+  .hka-workspace :is(.hka-person,.hka-room,.hka-notice,.hka-details) {
+    --app-text:#203b4b;
+    --app-muted:#486171;
+    --app-surface:#fff;
+    --text:#203b4b;
+    --muted:#486171;
+    --card:#fff;
+    background-color:#fff;
+    color:#203b4b;
+  }
+  html[data-theme="dark"] .ths-cleans .ths-cleans-summary {
+    background:#18232e;
+    color:#edf5fa;
+  }
+}
