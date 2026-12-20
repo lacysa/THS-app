@@ -29,14 +29,15 @@ export default async function ReservationsPage({searchParams}:{searchParams:Prom
     admin.from('rooms').select('id,name,sort_order').eq('active',true).order('sort_order'),
     admin.from('reservation_daily_links').select('*').eq('service_date',serviceDate),
     admin.from('housekeeping_daily_rooms').select('room_id,assigned_to,clean_order,reservation_status,late_arrival,strip_hold,service_type,room_condition,next_shift_condition,complete,inspected,housekeeper_attested_by,ha_signed_by,foh_signed_by,check_issue_open,notes,breakfast_tag,updated_by').eq('service_date',serviceDate),
-     admin.from('room_ops_details').select('room_id,expected_arrival_time,tub_clean_assigned_to').eq('service_date',serviceDate)
+     admin.from('room_ops_details').select('room_id,actual_arrival_time,expected_arrival_time,tub_clean_assigned_to').eq('service_date',serviceDate)
   ])
 
   const rooms=roomsRes.data||[]
   const links=linksRes.data||[]
   const housekeeping=housekeepingRes.data||[]
   const carryConditions=await previousVacantConditions(admin,serviceDate,housekeeping)
-   const expectedTimes=new Map<string,string>((opsDetailsRes.data||[]).map((item:any)=>[String(item.room_id),String(item.expected_arrival_time||'')]))
+   const arrived=new Set((opsDetailsRes.data||[]).filter(r=>r.actual_arrival_time).map(r=>String(r.room_id)))
+ const expectedTimes=new Map<string,string>((opsDetailsRes.data||[]).map((item:any)=>[String(item.room_id),String(item.expected_arrival_time||'')]))
   const housekeepingByRoom=new Map<string,any>(
     housekeeping.map((row:any)=>[String(row.room_id||''),row])
   )
@@ -64,11 +65,11 @@ export default async function ReservationsPage({searchParams}:{searchParams:Prom
     const link=linksByRoom.get(roomId)||{}
     const current=housekeepingByRoom.get(roomId)||{}
     if(hidden&&nameOnlyRoom(current,link.reservation_status,staffName,(opsDetailsRes.data||[]).find(r=>r.room_id===roomId)?.tub_clean_assigned_to))
-      return {roomId,roomName:roomNameById.get(roomId)||'Room',nameOnly:true,roomNotes:String(current.notes||''),assignedTo:roomStaff(current.assigned_to,(opsDetailsRes.data||[]).find(r=>r.room_id===roomId)?.tub_clean_assigned_to)}
+      return {roomId,roomName:roomNameById.get(roomId)||'Room',nameOnly:true,turnover:/^out\/in$/i.test(current.reservation_status||link.reservation_status),arriving:stayById.get(String(link.arriving_reservation_id))||null,expectedArrivalTime:expectedTimes.get(roomId)||'',hasArrived:arrived.has(roomId),roomNotes:String(current.notes||''),assignedTo:roomStaff(current.assigned_to,(opsDetailsRes.data||[]).find(r=>r.room_id===roomId)?.tub_clean_assigned_to)}
     const currentCondition=conditionForDay(current,carryConditions.get(roomId)||'')
     return {
       roomId,
-      expectedArrivalTime:expectedTimes.get(roomId)||'',
+      hasArrived:hidden&&arrived.has(roomId),expectedArrivalTime:expectedTimes.get(roomId)||'',
       roomName:roomNameById.get(roomId)||'Room',
       status:String(link.reservation_status||current.reservation_status||'Vacant'),
       primary:link.primary_reservation_id?stayById.get(String(link.primary_reservation_id))||null:null,
