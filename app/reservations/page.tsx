@@ -1,4 +1,4 @@
-import {hideGuestNames,visibleStay} from '@/lib/room-guest-privacy'
+import {roomStaff,nameOnlyRoom,hideGuestNames,visibleStay} from '@/lib/room-guest-privacy'
 import { redirect } from 'next/navigation'
 import StaffShell from '@/components/StaffShell'
 import RoomOperationsWorkspace from '@/components/RoomOperationsWorkspace'
@@ -29,7 +29,7 @@ export default async function ReservationsPage({searchParams}:{searchParams:Prom
     admin.from('rooms').select('id,name,sort_order').eq('active',true).order('sort_order'),
     admin.from('reservation_daily_links').select('*').eq('service_date',serviceDate),
     admin.from('housekeeping_daily_rooms').select('room_id,assigned_to,clean_order,reservation_status,late_arrival,strip_hold,service_type,room_condition,next_shift_condition,complete,inspected,housekeeper_attested_by,ha_signed_by,foh_signed_by,check_issue_open,notes,breakfast_tag,updated_by').eq('service_date',serviceDate),
-     admin.from('room_ops_details').select('room_id,expected_arrival_time').eq('service_date',serviceDate)
+     admin.from('room_ops_details').select('room_id,expected_arrival_time,tub_clean_assigned_to').eq('service_date',serviceDate)
   ])
 
   const rooms=roomsRes.data||[]
@@ -58,10 +58,13 @@ export default async function ReservationsPage({searchParams}:{searchParams:Prom
 
   const linksByRoom=new Map<string,any>(links.map((link:any)=>[String(link.room_id),link]))
   // Include all 17 operational rooms, even when there is no reservation link.
+  const staffName=hidden?(await admin.from('staff_members').select('name').eq('auth_user_id',gate.access.userId).maybeSingle()).data?.name||'':''
   const rows=rooms.map((room:any)=>{
     const roomId=String(room.id)
     const link=linksByRoom.get(roomId)||{}
     const current=housekeepingByRoom.get(roomId)||{}
+    if(hidden&&nameOnlyRoom(current,link.reservation_status,staffName,(opsDetailsRes.data||[]).find(r=>r.room_id===roomId)?.tub_clean_assigned_to))
+      return {roomId,roomName:roomNameById.get(roomId)||'Room',nameOnly:true,assignedTo:roomStaff(current.assigned_to,(opsDetailsRes.data||[]).find(r=>r.room_id===roomId)?.tub_clean_assigned_to)}
     const currentCondition=conditionForDay(current,carryConditions.get(roomId)||'')
     return {
       roomId,
@@ -94,5 +97,5 @@ export default async function ReservationsPage({searchParams}:{searchParams:Prom
   const canEdit=!gate.access.isPreviewMode && Boolean(gate.access.isAdmin || gate.access.capabilities?.some((cap:string)=>['manager','general_manager','operations_manager','owner'].includes(cap)))
   const roomGate=await canUseModule('housekeeping')
   const canManageRooms=canEdit && Boolean(roomGate.allowed)
-  return <StaffShell title={hidden?'Rooms':'Rooms & Reservations'}><LiveDataRefresh intervalMs={10000}/><RoomOperationsWorkspace occupancyOnly={hidden} serviceDate={serviceDate} todayDate={todayDate} rows={rows} canEdit={canEdit} canManageRooms={canManageRooms}/></StaffShell>
+  return <StaffShell title={hidden?'Rooms':'Rooms & Reservations'}><LiveDataRefresh intervalMs={10000}/><RoomOperationsWorkspace occupancyOnly={hidden} serviceDate={serviceDate} todayDate={todayDate} rows={rows as any[]} canEdit={canEdit} canManageRooms={canManageRooms}/></StaffShell>
 }

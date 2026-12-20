@@ -41,3 +41,15 @@ export function visibleStay(stay:any,hidden:boolean){
   check_in_time:edited||noteTime||parseArrivalClock(stay.check_in_time),
   checkInTimeManuallyEdited:Boolean(edited||noteTime),guest_name:null}
 }
+
+export function nameOnlyRoom(row:any,linkStatus:unknown,staff:string,tubOwner:unknown){
+ const name=staff.trim().toLowerCase()
+ if(name&&[row?.assigned_to,tubOwner].some(value=>String(value||'').split(',').some(n=>n.trim().toLowerCase()===name)))return false
+ const status=String(row?.reservation_status||linkStatus||'vacant').trim().toLowerCase()
+ if(['checkout','out/in'].includes(status))return /^OUT\b/i.test(row?.service_type||'')||Boolean(row?.complete&&row?.inspected)
+ return !['arrival','stayover'].includes(status)
+}
+
+export function roomStaff(room:unknown,tub:unknown){
+ return Array.from(new Set([room,tub].flatMap(v=>String(v||'').split(',')).map(v=>v.trim()).filter(Boolean))).join(', ')
+}

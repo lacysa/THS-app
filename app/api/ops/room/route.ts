@@ -1,4 +1,4 @@
-import {hideGuestNames} from '@/lib/room-guest-privacy'
+import {nameOnlyRoom,hideGuestNames} from '@/lib/room-guest-privacy'
 import {blanketOccupancy} from '@/lib/blanket-occupancy'
 import {NextRequest,NextResponse} from 'next/server'
 import {canUseModule} from '@/lib/access'
@@ -35,6 +35,14 @@ export async function GET(req:NextRequest){
  const carry=await previousVacantConditions(admin,date,dailyResult.data?[dailyResult.data]:[])
  const daily=dailyResult.data?{...dailyResult.data,room_condition:conditionForDay(dailyResult.data,carry.get(roomId)||'')}:null
  const link=linkResult.data
+ if(hideGuestNames(gate.access)){
+  const [member,tub]=await Promise.all([
+   admin.from('staff_members').select('name').eq('auth_user_id',gate.access.userId).maybeSingle(),
+   admin.from('room_ops_details').select('tub_clean_assigned_to').eq('room_id',roomId).eq('service_date',date).maybeSingle()
+  ])
+  if(nameOnlyRoom(daily,link?.reservation_status,member.data?.name||'',tub.data?.tub_clean_assigned_to))
+   return NextResponse.json({error:'Room details unavailable'},{status:403})
+ }
  // A calendar empty-cell click is room-only, even on checkout days where
  // the daily link still points to a departing guest. Only an explicit click
  // on a reservation bar is allowed to load that guest.

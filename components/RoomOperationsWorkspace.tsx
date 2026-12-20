@@ -13,7 +13,7 @@ import { NON_DESKTOP_WORKSPACE_MEDIA } from '@/lib/layout-breakpoints'
 type ReservationRow=Parameters<typeof ReservationsBoard>[0]['rows'][number]
 type Category='all'|'Arrival'|'Stayover'|'Checkout'|'Out/In'|'Vacant'
 type CorrectionNote={id:string;kind:'found'|'fixed';note:string;at:string}
-type OpsRow=ReservationRow&{expectedArrivalTime?:string|null;cleanOrder?:number|null;tubCleanDue?:boolean;tubCleanCompleted?:boolean;tubAssignedTo?:string}
+type OpsRow=ReservationRow&{nameOnly?:boolean;expectedArrivalTime?:string|null;cleanOrder?:number|null;tubCleanDue?:boolean;tubCleanCompleted?:boolean;tubAssignedTo?:string}
 function reservationType(row:ReservationRow){
  const value=String(row.operationalStatus||row.status||'').toLowerCase()
  if(value.includes('out/in'))return 'Out/In'
@@ -253,16 +253,17 @@ export default function RoomOperationsWorkspace({serviceDate,todayDate,rows,canM
   return()=>{active=false;window.removeEventListener('ths:live-data-refresh',refresh)}
  },[serviceDate])
  const counts=useMemo(()=>{
-  const count=(type:Category)=>liveRows.filter(row=>reservationType(row)===type).length
+  const count=(type:Category)=>liveRows.filter(row=>!row.nameOnly&&reservationType(row)===type).length
   return {all:liveRows.length,Arrival:count('Arrival')+count('Out/In'),Stayover:count('Stayover'),Checkout:count('Checkout'),'Out/In':count('Out/In'),Vacant:count('Vacant')}
  },[liveRows])
  const filtered=useMemo(()=>liveRows.filter(row=>{
+  if(row.nameOnly)return category==='all'&&!conditionsOnly&&[row.roomName,row.assignedTo||''].some(v=>v.toLowerCase().includes(query.trim().toLowerCase()))
   if(category!=='all'&&!(category==='Arrival'?['Arrival','Out/In'].includes(reservationType(row)):reservationType(row)===category))return false
   if(conditionsOnly&&!/dirty|issue|blocked|not confirmed/i.test(roomCondition(row))&&!row.checkIssueOpen&&!hasUnassignedService(row))return false
   const guest=activeGuest(row,serviceDate)?.guest_name||''
   return !query.trim()||[row.roomName,guest,row.roomNotes||'',row.assignedTo||'',...(correctionNotes[row.roomId]||[]).map(note=>note.note)].some(value=>String(value).toLowerCase().includes(query.trim().toLowerCase()))
  }),[liveRows,category,conditionsOnly,query,serviceDate,correctionNotes])
- const eligibleRows=liveRows.filter(row=>blanketEligible.includes(row.roomId))
+ const eligibleRows=liveRows.filter(row=>!row.nameOnly&&blanketEligible.includes(row.roomId))
  return <div className={'ths-unified-operations ths-operations-simplified'+(isChangingDate?' is-date-loading':'')}>
    {!occupancyOnly&&!embeddedCards&&<div role="tablist" aria-label="Room boards" style={{display:'flex',gap:6,marginBottom:14}}><button type="button" role="tab" aria-selected={boardView==='rooms'} onClick={()=>setBoardView('rooms')} style={{padding:'9px 16px',borderRadius:10,border:'1px solid #d6e4e8',background:boardView==='rooms'?'#dcefeb':'#fff',fontWeight:700,cursor:'pointer'}}>Rooms & guests</button><button type="button" role="tab" aria-selected={boardView==='calendar'} onClick={()=>setBoardView('calendar')} style={{padding:'9px 16px',borderRadius:10,border:'1px solid #d6e4e8',background:boardView==='calendar'?'#dcefeb':'#fff',fontWeight:700,cursor:'pointer'}}>Reservation calendar</button></div>}
    {!occupancyOnly&&boardView==='calendar'&&!embeddedCards?<ReservationCalendar serviceDate={serviceDate}/>:<>
@@ -302,7 +303,7 @@ export default function RoomOperationsWorkspace({serviceDate,todayDate,rows,canM
     </div>}
    </div>
    {showFilters&&<div id="room-operations-filters" className="ths-ops-stats" aria-label="Filter by daily room activity">
-    {(['Arrival','Stayover','Checkout','Out/In','Vacant'] as const).map(type=><button key={type} type="button" aria-pressed={category===type} onClick={()=>setCategory(category===type?'all':type)}><strong>{counts[type]}</strong><span>{type==='Arrival'?'Arrivals':type==='Stayover'?'Stayovers':type==='Checkout'?'Checkouts':type==='Vacant'?'Vacant':'Out / In'}</span></button>)}
+    {(['Arrival','Stayover','Checkout','Out/In','Vacant'] as const).filter(type=>!occupancyOnly||type!=='Vacant').map(type=><button key={type} type="button" aria-pressed={category===type} onClick={()=>setCategory(category===type?'all':type)}><strong>{counts[type]}</strong><span>{type==='Arrival'?'Arrivals':type==='Stayover'?'Stayovers':type==='Checkout'?'Checkouts':type==='Vacant'?'Vacant':'Out / In'}</span></button>)}
    </div>}
    <div className="ths-ops-list-heading">
     <strong>Rooms <span>{filtered.length} of {counts.all}</span></strong>
@@ -325,6 +326,7 @@ export default function RoomOperationsWorkspace({serviceDate,todayDate,rows,canM
       {['Room','Service',occupancyOnly?'Guest in room':'Guest','Housekeeper','Live condition','Blankets','Details'].map(label=><th key={label} scope="col" style={{padding:'12px 14px',whiteSpace:'nowrap',borderBottom:'1px solid #dce5e9'}}>{label}</th>)}
      </tr></thead>
      <tbody>{filtered.map(row=>{
+      if(row.nameOnly)return <tr key={row.roomId} style={{borderBottom:'1px solid #e7edf0'}}><th scope="row" style={{padding:'12px 14px'}}>{row.roomName}</th><td colSpan={2}/><td style={{padding:'12px 14px'}}>{row.assignedTo}</td><td colSpan={3}/></tr>
       const type=reservationType(row)
       const condition=roomCondition(row)
       const tone=conditionTone(condition)
@@ -368,6 +370,7 @@ export default function RoomOperationsWorkspace({serviceDate,todayDate,rows,canM
    {correctionNotesError&&<p role="alert" style={{color:'#9a4646',fontSize:12}}>Correction notes could not be loaded. Refresh Room Operations to try again.</p>}
    {effectiveDisplayMode==='cards'&&<div className="ths-ops-room-list">
     {filtered.map(row=>{
+     if(row.nameOnly)return <div className="ths-ops-room-row ths-ops-room-card" key={row.roomId}><strong>{row.roomName}</strong>{row.assignedTo&&<span>Assigned: {row.assignedTo}</span>}</div>
      const type=reservationType(row)
      const condition=roomCondition(row)
      const guest=activeGuest(row,serviceDate)
@@ -410,7 +413,7 @@ export default function RoomOperationsWorkspace({serviceDate,todayDate,rows,canM
     })}
     {!filtered.length&&<div className="ths-ops-empty">No rooms match these filters. Clear search or select another category.</div>}
    </div>}
-   {selected&&<OpsRoomHub key={[selected.roomId,selected.view||'room',selected.action||'all',selected.editor||''].join(':')} roomId={selected.roomId} date={serviceDate} reservationId={selected.reservationId} onClose={()=>setSelected(null)} initialView={selected.view||"room"} initialAction={selected.action||"all"} initialEditor={selected.editor||null}/>}
+   {selected&&!liveRows.some(row=>row.roomId===selected.roomId&&row.nameOnly)&&<OpsRoomHub key={[selected.roomId,selected.view||'room',selected.action||'all',selected.editor||''].join(':')} roomId={selected.roomId} date={serviceDate} reservationId={selected.reservationId} onClose={()=>setSelected(null)} initialView={selected.view||"room"} initialAction={selected.action||"all"} initialEditor={selected.editor||null}/>}
    </>}
   </div>
 }
