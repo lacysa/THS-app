@@ -429,6 +429,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       dailyOverview: req.nextUrl.searchParams.get('scope') === 'mine' ? [] : dailyOverview,
       rows: rowsWithCorrections,
+      currentStaffName: currentPerson?.name || '',
       stripTasks: req.nextUrl.searchParams.get('scope') === 'mine' ? [] : stripTasks,
       blockingRoomId: blockingRoom?.roomId || null,
       blockingRoomName: blockingRoom?.roomName || null,

@@ -7,6 +7,7 @@ export type AssignmentStaff = {
   roleLabel: string
   onSite: boolean
   housekeepingEligible: boolean
+  tubEligible?: boolean
   scheduleState: string
   shiftStart: string | null
   shiftEnd: string | null
@@ -46,6 +47,7 @@ export async function loadAssignmentStaff(admin: ReturnType<typeof createSupabas
       name: String(person.name || ''),
       authUserId: String(person.auth_user_id || ''),
       roleLabel, housekeepingEligible,
+      tubEligible: housekeepingEligible || ['manager','operations_manager','general_manager','owner'].some(cap=>capabilities.has(cap)),
       onSite: shift?.work_mode === 'onsite',
       scheduleState: String(shift?.work_mode || 'not_scheduled'),
       shiftStart: shift?.shift_start || null,

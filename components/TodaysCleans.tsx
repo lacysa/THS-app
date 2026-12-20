@@ -2,21 +2,27 @@
 import Link from 'next/link'
 import { useCallback,useEffect,useMemo,useState } from 'react'
 import { CheckCircle2, LockKeyhole, RefreshCw } from 'lucide-react'
-type Room={roomId:string;roomName:string;assignedTo:string;cleanOrder:number|null;complete:boolean;readyForInspection:boolean;inspected:boolean;reservationStatus:string;serviceType:string;roomCondition:string;checkIssueOpen:boolean;notes?:string;correctionHistory?:{id:string;type:string;note:string;at:string}[];stripStatus?:string;stripHold?:string;hasDailyRecord?:boolean;tubCleanDue?:boolean;tubAssignedTo?:string}
+type Room={roomId:string;roomName:string;assignedTo:string;cleanOrder:number|null;completedAt?:string|null;complete:boolean;readyForInspection:boolean;inspected:boolean;reservationStatus:string;serviceType:string;roomCondition:string;checkIssueOpen:boolean;notes?:string;correctionHistory?:{id:string;type:string;note:string;at:string}[];stripStatus?:string;stripHold?:string;hasDailyRecord?:boolean;tubCleanCompleted?:boolean;tubCleanDue?:boolean;tubAssignedTo?:string}
 type StaffOption={id:string;name:string;roleLabel:string;onSite:boolean}
+const requestedRF=(r:Room)=>/^(RF|REFRESH)$/i.test((r.serviceType||'').trim())
+const optionalRF=(r:Room)=>r.reservationStatus.trim().toLowerCase()==='stayover'&&!requestedRF(r)
 const needsFullClean=(r:Room)=>{
  const status=(r.reservationStatus||'').trim().toLowerCase()
  const condition=(r.roomCondition||'').trim().toLowerCase()
  const service=(r.serviceType||'').trim().toUpperCase()
- if(r.complete||r.inspected||r.readyForInspection||r.tubCleanDue&&['vacant (clean)','ready','ready for room check','ready'].includes(condition))return false
- if(['vacant (clean)','ready','ready for guest','ready for room check','room ready'].includes(condition))return false
  if(status==='blocked'||(r.stripHold||'').toLowerCase().includes('hold')||condition==='blocked'||status==='stayover')return false
+ const departure=status==='checkout'||status==='out/in'
+ if(departure&&r.assignedTo?.trim()&&(!r.readyForInspection||r.complete||r.inspected))return true
+ if(r.complete||r.inspected||r.readyForInspection)return Boolean(r.assignedTo?.trim()&&r.complete&&r.completedAt&&!r.tubCleanDue)
+ if((r.tubCleanDue||r.tubCleanCompleted)&&! /dirty|cleaning/.test(condition))return false
+ if(['vacant (clean)','ready','ready for guest','ready for room check','room ready'].includes(condition))return false
+
  if(['checkout','out/in','dirty'].includes(status)||/^OUT(?:-[A-Z]{2,4})?$/.test(service))return /dirty|cleaning/.test(condition)||(!r.complete&&!r.inspected&&status==='out/in')
  if(['vacant','arrival'].includes(status)&&/dirty|cleaning/.test(condition))return true
  return status==='vacant'&&!r.complete&&!['vacant (clean)','ready','ready for guest','ready for room check'].includes(condition)
 }
 const currentDate=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Detroit',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
-const isWaiting=(r:Room)=>['checkout','out/in'].includes((r.reservationStatus||'').toLowerCase())&&!/^out\b/i.test(r.serviceType||'')
+const isWaiting=(r:Room)=>!r.complete&&!r.inspected&&(/^occupied$/i.test(r.roomCondition.trim())&&r.reservationStatus.toLowerCase()!=='stayover'||(['checkout','out/in'].includes(r.reservationStatus.toLowerCase())&&!/^out\b/i.test(r.serviceType||'')))
 // The badge communicates the room's guest/occupancy status, not whether a
 // housekeeper is allowed to begin work. Workflow status is shown separately.
 function guestStatusLabel(room:Room){
@@ -59,7 +65,7 @@ export default function TodaysCleans({mode='cleans',initialDate,initialRoomId}:{
    setStaffOptions(data.staffOptions||[])
    setReadOnly(Boolean(self.access?.isPreviewMode))
    setHospitalityAssistant(caps.includes('hospitality_assistant'))
-   setStaffName(String(self.access?.name||self.access?.preferredName||''))
+   setStaffName(String(data.currentStaffName||self.access?.name||self.access?.preferredName||''))
    setManager(Boolean(self.access?.isAdmin || (self.access?.capabilities||[]).some((c:string)=>['manager','general_manager','operations_manager','owner'].includes(c))))
   }catch(e:any){setError(e.message||'Unable to load your rooms.')}finally{if(!silent)setLoading(false)}
  },[date])
@@ -76,7 +82,7 @@ export default function TodaysCleans({mode='cleans',initialDate,initialRoomId}:{
  const teamDisplay=mode==='cleans'&&manager&&cleansView==='team'
  const mine=useMemo(()=>rows.filter(r=>{
   const status=(r.reservationStatus||'').trim().toLowerCase()
-  const refresh=status==='stayover' && /^(RF|REFRESH)$/i.test((r.serviceType||'').trim())
+  const refresh=status==='stayover'&&Boolean(r.assignedTo.trim())
   if(mode==='refreshes'){if(!refresh)return false}
   else if(!needsFullClean(r)||r.stripStatus==='needed')return false
   const assigned=(r.assignedTo||'').split(',').map(n=>n.trim().toLowerCase()).filter(Boolean)
@@ -90,22 +96,27 @@ export default function TodaysCleans({mode='cleans',initialDate,initialRoomId}:{
   if(mode!=='cleans')return mine.map(r=>({...r,taskKind:'clean' as const}))
   const showTeam=manager&&cleansView==='team'
   const same=(assigned:string)=>assigned.split(',').some(n=>{const part=n.trim().toLowerCase();const staff=staffName.trim().toLowerCase();return Boolean(part&&staff&&(part===staff||part===staff.split(' ')[0]))})
-  const result:Array<Room&{taskKind:'clean'|'strip'|'tub'}>=[]
+  const result:Array<Room&{taskKind:'clean'|'strip'|'tub'|'info'}>=[]
   for(const r of rows){
-   const strip=r.stripStatus==='needed'
-   const tub=Boolean(r.tubCleanDue)
-   const tubAssigned=String(r.tubAssignedTo||'').trim()
-   if(strip&&(showTeam||same(r.assignedTo||'')))result.push({...r,taskKind:'strip'})
-   if(tub&&(showTeam?true:Boolean(tubAssigned&&same(tubAssigned))))result.push({...r,taskKind:'tub'})
-   if(needsFullClean(r)&&!strip&&(showTeam||same(r.assignedTo||'')))result.push({...r,taskKind:'clean'})
+   const assigned=Boolean(r.assignedTo.trim())&&(showTeam||same(r.assignedTo))
+   const strip=r.stripStatus==='needed'&&!isWaiting(r)&&!(/hold/i.test(r.stripHold||'')||/blocked/i.test(r.reservationStatus))
+   const full=needsFullClean(r)&&!strip
+   // Read-only fallback for tub-only work. Never copy a room assignment over a separate tub owner.
+   const tubOwner=r.tubAssignedTo?.trim()||(!full&&!strip?r.assignedTo.trim():'')
+   const showTub=r.tubCleanDue&&(showTeam||same(tubOwner))
+   if(showTub)result.push({...r,tubAssignedTo:tubOwner,taskKind:'tub'})
+   if(strip&&(showTeam||assigned))result.push({...r,taskKind:'strip'})
+   else if(full&&(showTeam||assigned))result.push({...r,taskKind:'clean'})
+   else if(assigned&&(!showTub||tubOwner.toLowerCase()!==r.assignedTo.trim().toLowerCase()))
+    result.push({...r,taskKind:'info'})
   }
   return result
  },[rows,mine,mode,manager,hospitalityAssistant,cleansView,staffName])
  const ordered=useMemo(()=>taskRows.slice().sort((a,b)=>(a.cleanOrder??999)-(b.cleanOrder??999)||a.roomName.localeCompare(b.roomName)),[taskRows])
  const selectedRoom=initialRoomId?rows.find(row=>row.roomId===initialRoomId):null
- const pending=ordered.filter(r=>r.taskKind!=='clean'||!r.complete)
+ const pending=ordered.filter(r=>r.taskKind==='clean'&&!r.complete&&!r.inspected&&!optionalRF(r))
  const nextOrdered=pending.filter(r=>!manager&&r.cleanOrder!=null).sort((a,b)=>(a.cleanOrder??999)-(b.cleanOrder??999))[0]
- const locked=(r:Room)=>!teamDisplay&&!manager&&mode==='cleans'&&!!nextOrdered&&r.cleanOrder!=null&&r.cleanOrder> (nextOrdered.cleanOrder??0) 
+ const locked=(r:Room)=>!isWaiting(r)&&!teamDisplay&&!manager&&mode==='cleans'&&!!nextOrdered&&r.cleanOrder!=null&&r.cleanOrder> (nextOrdered.cleanOrder??0) 
  async function assignRoom(room:Room,name:string){
   setBusy(room.roomId);setError('');setMessage('')
   try{
@@ -163,28 +174,40 @@ export default function TodaysCleans({mode='cleans',initialDate,initialRoomId}:{
    </>:<p>This room is not among your assigned rooms for {date}. Open the original notification to review any notes addressed to you.</p>}
   </section>}
   {mode==='cleans'&&manager&&<nav className="ths-cleans-tabs" aria-label="Today's cleans views"><button type="button" className={cleansView==='team'?'active':''} aria-current={cleansView==='team'?'page':undefined} onClick={()=>setCleansView('team')}>All Cleans</button><button type="button" className={cleansView==='mine'?'active':''} aria-current={cleansView==='mine'?'page':undefined} onClick={()=>setCleansView('mine')}>My Cleans</button></nav>}
-  <div className="ths-cleans-summary"><strong>{ordered.filter(r=>r.taskKind==='clean'&&r.complete).length} of {ordered.length}</strong> {mode==='refreshes'?' refreshes finished':" tasks finished"}{mode==='cleans'&&teamDisplay&&<span> · {ordered.filter(r=>!r.complete&&!r.assignedTo.trim()).length} awaiting assignment</span>}</div>
+  <div className="ths-cleans-summary"><strong>{ordered.filter(r=>r.taskKind==='clean'&&(r.complete||(mode==='cleans'&&r.inspected))&&!optionalRF(r)).length} of {ordered.filter(r=>r.taskKind!=='info'&&!optionalRF(r)).length}</strong> {mode==='refreshes'?' requested refreshes finished':" tasks finished"}{mode==='refreshes'&&<span> · {ordered.filter(optionalRF).length} if needed</span>}{teamDisplay&&<span> · {ordered.filter(r=>r.taskKind==='tub'?!r.tubAssignedTo?.trim():!r.complete&&!r.assignedTo.trim()).length} awaiting assignment</span>}</div>
   {message&&<p role="status" className="ths-cleans-message">{message}</p>}{error&&<p role="alert" className="ths-cleans-error">{error}</p>}
   {mode==='refreshes'&&!loading&&<section aria-label="Available stayover refreshes" style={{marginBottom:20}}><h2 style={{fontSize:18,margin:'8px 0 12px'}}>Available stayovers</h2>{available.length===0?<p className="ths-cleans-empty">No unassigned stayovers available to claim.</p>:<div className="ths-refresh-claim-list">{available.map(room=><div key={room.roomId} className="ths-refresh-claim-row"><strong>{room.roomName}</strong><button type="button" disabled={Boolean(busy)} onClick={()=>void claim(room)}>{busy===room.roomId?'Claiming…':'Start RF'}</button></div>)}</div>}</section>}
   {loading?<p>Loading assignments…</p>:ordered.length===0?<div className="ths-cleans-empty">{mode==='refreshes'?'No stayover refreshes assigned for this date.':'No assigned room, strip or tub tasks for this date.'} If you expect rooms, ask management to check the day's assignments.</div>:<div className="ths-cleans-grid">{ordered.map(r=>{
-   const task=r.taskKind,waiting=task==='clean'&&isWaiting(r),orderLocked=task==='clean'&&locked(r),done=task==='clean'&&r.complete
-   const failed=r.checkIssueOpen,passed=r.inspected&&!failed
-   const inProgress=task==='clean'&&!done&&r.roomCondition.trim().toLowerCase()==='cleaning'
-   const canWorkRoom=manager||(task==='tub'?Boolean(r.tubAssignedTo&&r.tubAssignedTo.trim().toLowerCase()===staffName.trim().toLowerCase()):ownRoom(r))
+   const task=r.taskKind,waiting=task==='clean'&&isWaiting(r),orderLocked=task==='clean'&&locked(r),done=task==='clean'&&(r.complete||(mode==='cleans'&&r.inspected)),optional=mode==='refreshes'&&optionalRF(r)
+   if(task==='info'){
+    const stay=r.reservationStatus.trim().toLowerCase()==='stayover'
+    const label=stay?(requestedRF(r)?'RF Requested':'RF If Needed'):r.tubCleanCompleted?'Tub completed':'Room assignment'
+    return <article key={'info:'+r.roomId} className="ths-clean-card locked">
+     <div className="ths-clean-head"><div><small>{label}</small><h2>{r.roomName}</h2></div>
+      <span className="ths-clean-ready awaiting">{r.roomCondition||r.reservationStatus||'Condition pending'}</span></div>
+     <p className="ths-clean-detail">Assigned: {r.assignedTo}</p>
+     {r.notes&&<p className="ths-clean-notes">{r.notes}</p>}
+     <p className="ths-clean-status">{stay?<Link href={'/housekeeping/refreshes?date='+date}>View Today’s Refreshes</Link>:'No full clean due'}</p>
+    </article>
+   }
+   const failed=r.checkIssueOpen,passed=mode==='cleans'&&r.inspected&&!failed
+   const inProgress=task==='clean'&&!waiting&&!done&&r.roomCondition.trim().toLowerCase()==='cleaning'
+   const canWorkRoom=manager||(task==='tub'?ownRoom({...r,assignedTo:r.tubAssignedTo||''}):ownRoom(r))
    const cardTone=task==='tub'||task==='strip'?'available':failed?'inspection-failed':passed||done?'done':inProgress?'in-progress':waiting||orderLocked?'locked':'available'
    return <article className={'ths-clean-card '+cardTone+((manager||hospitalityAssistant)?' inspection-entry':'')} key={task+':'+r.roomId}>
     {task==='clean'&&passed?<div className="ths-inspection-flag passed"><CheckCircle2 size={16}/> Inspection passed</div>:failed?<div className="ths-inspection-flag failed">Inspection failed · correction required</div>:null}
-    <div className="ths-clean-head"><div><small>{mode==='refreshes'?'STAYOVER REFRESH':task==='tub'?'TUB CLEAN':task==='strip'?'ROOM STRIP':r.cleanOrder!=null?'CLEAN '+r.cleanOrder:'ROOM ASSIGNMENT'}</small><h2>{(manager||hospitalityAssistant)?<Link className="ths-inspection-link" href={inspectionHref(r.roomId,date)} aria-label={'Open '+r.roomName+' in Inspections'}>{r.roomName} <span aria-hidden="true">↗</span></Link>:r.roomName}</h2></div>{task==='tub'?<span className="ths-clean-ready awaiting">Tub due</span>:task==='strip'?<span className="ths-clean-ready awaiting">Strip due</span>:passed?<span className="ths-clean-ready passed">Passed</span>:failed?<span className="ths-clean-ready failed">Needs correction</span>:done?<span className="ths-clean-ready finished">Finished</span>:inProgress?<span className="ths-clean-ready in-progress">In progress</span>:waiting?<span className="ths-clean-ready awaiting"><LockKeyhole size={14}/> Awaiting OUT</span>:orderLocked?<span className="ths-clean-ready queued"><LockKeyhole size={14}/> Queued</span>:<span className={'ths-clean-ready occupancy'+(guestStatusLabel(r)==='OUT'?' out':'')}>{guestStatusLabel(r)}</span>}</div>
+    <div className="ths-clean-head"><div><small>{mode==='refreshes'?(optional?'RF If Needed':'RF Requested'):task==='tub'?'TUB CLEAN':task==='strip'?'ROOM STRIP':r.cleanOrder!=null?'CLEAN '+r.cleanOrder:'ROOM ASSIGNMENT'}</small><h2>{(manager||hospitalityAssistant)?<Link className="ths-inspection-link" href={inspectionHref(r.roomId,date)} aria-label={'Open '+r.roomName+' in Inspections'}>{r.roomName} <span aria-hidden="true">↗</span></Link>:r.roomName}</h2></div>{task==='tub'?<span className="ths-clean-ready awaiting">Tub due</span>:task==='strip'?<span className="ths-clean-ready awaiting">Strip due</span>:passed?<span className="ths-clean-ready passed">Passed</span>:failed?<span className="ths-clean-ready failed">Needs correction</span>:done?<span className="ths-clean-ready finished">Finished</span>:inProgress?<span className="ths-clean-ready in-progress">In progress</span>:waiting?<span className="ths-clean-ready awaiting"><LockKeyhole size={14}/> Awaiting OUT</span>:orderLocked?<span className="ths-clean-ready queued"><LockKeyhole size={14}/> Queued</span>:<span className={'ths-clean-ready occupancy'+(guestStatusLabel(r)==='OUT'?' out':'')}>{guestStatusLabel(r)}</span>}</div>
     {(manager||hospitalityAssistant)&&<p className="ths-clean-detail"><strong>Assigned: {task==='tub'?(r.tubAssignedTo||'Unassigned'):r.assignedTo||'Unassigned'}</strong></p>}
     {mode==='cleans'&&manager&&teamDisplay&&!done&&task==='clean'&&<label className="ths-inline-assign">Assign housekeeper<select aria-label={'Assign '+r.roomName+' to housekeeper'} value={r.assignedTo||''} disabled={readOnly||Boolean(busy)} onChange={e=>void assignRoom(r,e.target.value)}><option value="">Unassigned</option>{housekeepingStaff.filter(p=>p.onSite||p.name===r.assignedTo).map(p=><option key={p.id} value={p.name}>{p.name}{p.onSite?' · on shift':''}</option>)}</select></label>}
     <p className="ths-clean-detail">{r.reservationStatus} {r.serviceType?'· '+r.serviceType:''}</p>
     {r.notes&&<p className="ths-clean-notes">{r.notes}</p>}
     {r.correctionHistory?.length? <div className="ths-cleans-correction-history"><strong>Inspection issues &amp; fixes</strong>{r.correctionHistory.map(item=><div key={item.id}><strong>{item.type==='fixed'?'Fix recorded':'Inspection issue'}</strong><p>{item.note}</p></div>)}</div>:null}
     {mode==='cleans'&&!(task==='tub'?r.tubAssignedTo:r.assignedTo)?.trim()&&<p className="ths-clean-detail"><strong>Needs housekeeping assignment</strong></p>}
-    <p className="ths-clean-status">{task==='tub'?'Tub clean due · room condition unchanged':task==='strip'?'Strip requested · ready to strip':failed?(done?'Correction submitted · awaiting reinspection':'Inspection failed · correction needed'):passed?'Inspection passed':done?(mode==='refreshes'?'Refresh complete':'Finished · sent for inspection'):waiting?'Waiting for guest OUT and room strip':orderLocked?'Finish your earlier numbered room first':inProgress?'Cleaning in progress':'Ready to clean'}</p>
+    <p className="ths-clean-status">{task==='tub'?'Tub clean due · '+(r.roomCondition||'Room condition unchanged'):task==='strip'?'Strip requested · ready to strip':optional?'Optional · Awaiting a refresh request':failed?(done?'Correction submitted · awaiting reinspection':'Inspection failed · correction needed'):passed?'Inspection passed':done?(mode==='refreshes'?'Refresh complete':'Finished · sent for inspection'):waiting?'Occupied · Awaiting checkout':orderLocked?'Finish your earlier numbered room first':inProgress?'Cleaning in progress':'Ready to clean'}</p>
 
-    {mode==='cleans'&&<div className="ths-blanket-inline" style={{borderColor:blankets[r.roomId]?'#79b996':'#dfc17b',background:blankets[r.roomId]?'#edf8ef':'#fff7e6'}}><span>{blankets[r.roomId]?'Blankets replaced this week · confirmed '+new Date(blankets[r.roomId].changedAt).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/Detroit'}):'Weekly blanket replacement not yet confirmed'}</span>{!blankets[r.roomId]&&canWorkRoom&&<button type="button" disabled={readOnly||Boolean(busy)} onClick={()=>void markBlanket(r)}>Confirm blankets replaced</button>}</div>}
-    {canWorkRoom&&!(hospitalityAssistant&&teamDisplay)&&!readOnly&&!orderLocked&&r.hasDailyRecord!==false&&(
+    {mode==='cleans'&&<div className="ths-blanket-inline" style={{borderColor:blankets[r.roomId]?'#79b996':'#dfc17b',background:blankets[r.roomId]?'#edf8ef':'#fff7e6'}}><span>{blankets[r.roomId]?'Blankets replaced this week · confirmed '+new Date(blankets[r.roomId].changedAt).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/Detroit'}):'Weekly blanket replacement not yet confirmed'}</span>{!blankets[r.roomId]&&!waiting&&canWorkRoom&&<button type="button" disabled={readOnly||Boolean(busy)} onClick={()=>void markBlanket(r)}>Confirm blankets replaced</button>}</div>}
+    {waiting&&<button type="button" disabled>Begin cleaning</button>}
+    {!optional&&!waiting&&canWorkRoom&&!(hospitalityAssistant&&teamDisplay)&&!readOnly&&!orderLocked&&r.hasDailyRecord!==false&&(
       task==='strip'?<button type="button" disabled={Boolean(busy)} onClick={()=>startedTasks['strip:'+r.roomId]?void markStripped(r):setStartedTasks(v=>({...v,['strip:'+r.roomId]:true}))}>{busy===r.roomId?'Saving…':startedTasks['strip:'+r.roomId]?'Mark Strip Complete':'Begin Strip'}</button>:
       task==='tub'?<button type="button" disabled={Boolean(busy)} onClick={()=>startedTasks['tub:'+r.roomId]?void markTub(r):setStartedTasks(v=>({...v,['tub:'+r.roomId]:true}))}>{busy===r.roomId?'Saving…':startedTasks['tub:'+r.roomId]?'Mark Tub Complete':'Begin Tub'}</button>:
       !done&&!waiting&&Boolean(r.assignedTo.trim())?<button type="button" disabled={Boolean(busy)} onClick={()=>void (inProgress||r.reservationStatus.toLowerCase()==='stayover'?finish(r):begin(r))}>{busy===r.roomId?'Saving…':mode==='refreshes'?'Mark refresh complete':inProgress?'Finished · Send for inspection':'Begin cleaning'}</button>:null
