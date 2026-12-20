@@ -13,7 +13,7 @@ export async function GET(req:NextRequest){
   if(!reservationGate.access)return NextResponse.json({error:'Unauthorized'},{status:401})
   if(!reservationGate.allowed&&!opsGate.allowed)return NextResponse.json({error:'Forbidden'},{status:403})
   const access=reservationGate.access||opsGate.access
-  const hidden=hideGuestNames(access)
+  if(hideGuestNames(access))return NextResponse.json({error:'Forbidden'},{status:403})
   const canRemove=Boolean(access&&!access.isPreviewMode&&(access.isAdmin||['foh_manager','manager','general_manager','operations_manager','owner'].some(cap=>access.capabilities?.includes(cap))))
   const start=req.nextUrl.searchParams.get('start')||''
   if(!/^20\d{2}-\d{2}-\d{2}$/.test(start)||Number.isNaN(Date.parse(start+'T12:00:00Z')))return NextResponse.json({error:'Invalid start date'},{status:400})
@@ -82,14 +82,14 @@ export async function GET(req:NextRequest){
     canRemove,
     checkedOutIds,
     dayAnnotations:(dayAnnotationsRes.data||[]).map((r:any)=>({date:String(r.service_date),note:String(r.note||''),closed:Boolean(r.is_closed)})),
-    possibleCancellations:hidden?[]:(flaggedRes.data||[]).map((r:any)=>({id:r.id,guest:r.guest_name,reservationNumber:r.reservation_number,arrival:r.arrival_date,departure:r.checkout_date,room:Array.isArray(r.rooms)?r.rooms[0]?.name:r.rooms?.name})),
+    possibleCancellations:(flaggedRes.data||[]).map((r:any)=>({id:r.id,guest:r.guest_name,reservationNumber:r.reservation_number,arrival:r.arrival_date,departure:r.checkout_date,room:Array.isArray(r.rooms)?r.rooms[0]?.name:r.rooms?.name})),
     days,
     rooms:(roomsRes.data||[]).map((r:any)=>({id:String(r.id),name:String(r.name)})),
     cells:links.map((l:any)=>{
       const stayId=l.stay_reservation_id||l.arriving_reservation_id||l.primary_reservation_id||l.departing_reservation_id
       const stay:any=byId.get(String(stayId||''))||{}
       const h:any=conditions.get(String(l.service_date)+'|'+String(l.room_id))||{}
-      return {reservationId:String(stayId||''),date:String(l.service_date),roomId:String(l.room_id),status:String(l.reservation_status||h.reservation_status||'Vacant'),guest:hidden?(stay.id?'Reserved':''):String(stay.guest_name||''),arrival:String(stay.arrival_date||''),departure:String(stay.checkout_date||''),blocked:String(h.strip_hold||'').toLowerCase().includes('hold')||String(h.room_condition||'').toLowerCase()==='blocked',condition:String(h.room_condition||''),lateArrival:Boolean(h.late_arrival),possibleCancellation:Boolean(stay.possible_cancellation_at)}
+      return {reservationId:String(stayId||''),date:String(l.service_date),roomId:String(l.room_id),status:String(l.reservation_status||h.reservation_status||'Vacant'),guest:String(stay.guest_name||''),arrival:String(stay.arrival_date||''),departure:String(stay.checkout_date||''),blocked:String(h.strip_hold||'').toLowerCase().includes('hold')||String(h.room_condition||'').toLowerCase()==='blocked',condition:String(h.room_condition||''),lateArrival:Boolean(h.late_arrival),possibleCancellation:Boolean(stay.possible_cancellation_at)}
     }),
     roomStatuses:[...statusByDate.values()],
     notes:(housekeepingRes.data||[]).filter((h:any)=>String(h.notes||'').trim()).map((h:any)=>({date:String(h.service_date),roomId:String(h.room_id),text:String(h.notes).trim()})),

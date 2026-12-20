@@ -264,8 +264,8 @@ export default function RoomOperationsWorkspace({serviceDate,todayDate,rows,canM
  }),[liveRows,category,conditionsOnly,query,serviceDate,correctionNotes])
  const eligibleRows=liveRows.filter(row=>blanketEligible.includes(row.roomId))
  return <div className={'ths-unified-operations ths-operations-simplified'+(isChangingDate?' is-date-loading':'')}>
-   {!embeddedCards&&<div role="tablist" aria-label="Room boards" style={{display:'flex',gap:6,marginBottom:14}}><button type="button" role="tab" aria-selected={boardView==='rooms'} onClick={()=>setBoardView('rooms')} style={{padding:'9px 16px',borderRadius:10,border:'1px solid #d6e4e8',background:boardView==='rooms'?'#dcefeb':'#fff',fontWeight:700,cursor:'pointer'}}>Rooms & guests</button><button type="button" role="tab" aria-selected={boardView==='calendar'} onClick={()=>setBoardView('calendar')} style={{padding:'9px 16px',borderRadius:10,border:'1px solid #d6e4e8',background:boardView==='calendar'?'#dcefeb':'#fff',fontWeight:700,cursor:'pointer'}}>Reservation calendar</button></div>}
-   {boardView==='calendar'&&!embeddedCards?<ReservationCalendar serviceDate={serviceDate}/>:<>
+   {!occupancyOnly&&!embeddedCards&&<div role="tablist" aria-label="Room boards" style={{display:'flex',gap:6,marginBottom:14}}><button type="button" role="tab" aria-selected={boardView==='rooms'} onClick={()=>setBoardView('rooms')} style={{padding:'9px 16px',borderRadius:10,border:'1px solid #d6e4e8',background:boardView==='rooms'?'#dcefeb':'#fff',fontWeight:700,cursor:'pointer'}}>Rooms & guests</button><button type="button" role="tab" aria-selected={boardView==='calendar'} onClick={()=>setBoardView('calendar')} style={{padding:'9px 16px',borderRadius:10,border:'1px solid #d6e4e8',background:boardView==='calendar'?'#dcefeb':'#fff',fontWeight:700,cursor:'pointer'}}>Reservation calendar</button></div>}
+   {!occupancyOnly&&boardView==='calendar'&&!embeddedCards?<ReservationCalendar serviceDate={serviceDate}/>:<>
    {!embeddedCards&&<>
    <div className="ths-calendar-date ths-room-operations-date" aria-label="Choose room operations date">
     <CalendarDays size={18} aria-hidden="true"/>

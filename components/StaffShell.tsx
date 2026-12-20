@@ -1,7 +1,8 @@
 'use client'
 
 import { getStaffSession } from '@/lib/client/staff-session'
-import { staffModuleLabel } from '@/lib/module-labels'
+import { hideGuestNames } from '@/lib/room-guest-privacy'
+import { staffModuleLabel as defaultModuleLabel } from '@/lib/module-labels'
 import { staffInitials } from '@/lib/staff-initials'
 import {roomCheckStage} from '@/lib/room-check-queue'
 import {notificationHref,type RoomNotification} from '@/lib/notification-links'
@@ -460,6 +461,8 @@ export default function StaffShell({
     </button>
   )
 
+  const roomsOnly=hideGuestNames(access && {...access,capabilities:access.capabilities||[]})
+  const staffModuleLabel=(item:ModuleRow)=>roomsOnly&&item.module_key==='reservations'?'Rooms':defaultModuleLabel(item)
   const managementWorkspace=Boolean(access?.isAdmin || access?.capabilities?.some(cap=>['manager','general_manager','operations_manager','owner','hospitality_assistant'].includes(cap)))
   const hasReservations=modules.some(module=>module.module_key==='reservations'&&module.active!==false&&module.enabled!==false)
   // Keep the dedicated Rooms workspace visible to managers without moving the
@@ -580,7 +583,7 @@ export default function StaffShell({
         )
       })
       .slice(0, 8)
-  }, [search, nav])
+  }, [search, nav, roomsOnly])
 
   const displayName =
     access?.name ||

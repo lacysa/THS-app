@@ -1,4 +1,4 @@
-import {hideGuestNames,visibleStay} from '@/lib/room-guest-privacy'
+import {hideGuestNames} from '@/lib/room-guest-privacy'
 import {NextRequest,NextResponse} from 'next/server'
 import {canUseModule} from '@/lib/access'
 import {createSupabaseAdmin} from '@/lib/supabase/admin'
@@ -20,6 +20,7 @@ export async function GET(req:NextRequest){
   if(!opsGate.access&&!reservationGate.access)return NextResponse.json({error:'Unauthorized'},{status:401})
   if(!opsGate.allowed&&!reservationGate.allowed)return NextResponse.json({error:'Forbidden'},{status:403})
   const access=reservationGate.allowed?reservationGate.access:opsGate.access
+  if(hideGuestNames(access))return NextResponse.json({error:'Forbidden'},{status:403})
   const canEdit=Boolean(access&&!access.isPreviewMode&&(access.isAdmin||access.capabilities?.some((cap:string)=>['manager','general_manager','operations_manager','owner'].includes(cap))))
   const housekeepingGate=canEdit?await canUseModule('housekeeping'):null
   const canManageRooms=Boolean(canEdit&&housekeepingGate?.allowed)
@@ -46,7 +47,7 @@ export async function GET(req:NextRequest){
     .in('id',ids):null
   if(staysResult?.error)return NextResponse.json({error:'Could not load guest reservation details'},{status:500})
 
-  const stays=new Map<string,any>((staysResult?.data||[]).map((stay:any)=>[String(stay.id),visibleStay(stay,hideGuestNames(access))]))
+  const stays=new Map<string,any>((staysResult?.data||[]).map((stay:any)=>[String(stay.id),stay]))
   const current=new Map<string,any>((dailyResult.data||[]).map((room:any)=>[String(room.room_id),room]))
   const carried=await previousVacantConditions(admin,date,dailyResult.data||[])
   const linksByRoom=new Map<string,any>(links.map((link:any)=>[String(link.room_id),link]))
