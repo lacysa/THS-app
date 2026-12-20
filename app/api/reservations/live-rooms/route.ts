@@ -1,3 +1,4 @@
+import {departureLabels} from '@/lib/housekeeping-departure'
 import {roomStaff,nameOnlyRoom,hideGuestNames,visibleStay} from '@/lib/room-guest-privacy'
 import { NextRequest,NextResponse } from 'next/server'
 import { canUseModule } from '@/lib/access'
@@ -44,11 +45,12 @@ export async function GET(req:NextRequest){
    const editedIds=new Set<string>((overridesResult.data||[]).filter((item:any)=>Object.prototype.hasOwnProperty.call(item.fields||{},'check_in_time')).map((item:any)=>String(item.reservation_id)))
    stays=(staysResult.data||[]).map((stay:any)=>visibleStay({...stay,checkInTimeManuallyEdited:editedIds.has(String(stay.id))},hidden))
   }
- const staffName=hidden?(await admin.from('staff_members').select('name').eq('auth_user_id',gate.access.userId).maybeSingle()).data?.name||'':''
+ const departure=await departureLabels(admin,date,hidden)
+  const staffName=hidden?(await admin.from('staff_members').select('name').eq('auth_user_id',gate.access.userId).maybeSingle()).data?.name||'':''
  const arrivalByRoom=new Map((linksResult.data||[]).map(l=>[l.room_id,stays.find(s=>s.id===l.arriving_reservation_id)] as const))
  const linksByRoom=new Map((linksResult.data||[]).map(l=>[l.room_id,l.reservation_status]))
- return NextResponse.json({rooms:(result.data||[]).map((r:any)=>hidden&&nameOnlyRoom(r,linksByRoom.get(r.room_id),staffName,tubStates.get(String(r.room_id))?.assignedTo)?{roomId:String(r.room_id),nameOnly:true,turnover:/^out\/in$/i.test(String(r.reservation_status||linksByRoom.get(r.room_id))),arriving:arrivalByRoom.get(r.room_id)||null,expectedArrivalTime:expectedTimes.get(String(r.room_id))||'',hasArrived:arrived.has(String(r.room_id)),roomNotes:String(r.notes||''),assignedTo:roomStaff(r.assigned_to,tubStates.get(String(r.room_id))?.assignedTo)}:({
-  nameOnly:false,hasArrived:hidden&&arrived.has(String(r.room_id)),
+ return NextResponse.json({rooms:(result.data||[]).map((r:any)=>hidden&&nameOnlyRoom(r,linksByRoom.get(r.room_id),staffName,tubStates.get(String(r.room_id))?.assignedTo)?{roomId:String(r.room_id),nameOnly:true,departureLabel:departure(r,linksByRoom.get(r.room_id)),turnover:/^out\/in$/i.test(String(r.reservation_status||linksByRoom.get(r.room_id))),arriving:arrivalByRoom.get(r.room_id)||null,expectedArrivalTime:expectedTimes.get(String(r.room_id))||'',hasArrived:arrived.has(String(r.room_id)),roomNotes:String(r.notes||''),assignedTo:roomStaff(r.assigned_to,tubStates.get(String(r.room_id))?.assignedTo)}:({
+  nameOnly:false,departureLabel:departure(r,linksByRoom.get(r.room_id)),hasArrived:hidden&&arrived.has(String(r.room_id)),
   roomId:String(r.room_id),expectedArrivalTime:expectedTimes.get(String(r.room_id))||'',assignedTo:String(r.assigned_to||''),cleanOrder:r.clean_order==null?null:Number(r.clean_order),roomNotes:String(r.notes||''),breakfastTag:Boolean(r.breakfast_tag),operationalStatus:String(r.reservation_status||''),
   stripHold:String(r.strip_hold||''),lateArrival:Boolean(r.late_arrival),serviceType:String(r.service_type||''),
   roomCondition:(isStayoverRoom({reservationStatus:r.reservation_status})||isCheckoutAwaitingOut({reservationStatus:r.reservation_status,serviceType:r.service_type}))&&!String(r.strip_hold||'').toLowerCase().includes('hold')?'Occupied':conditionForDay(r,carryConditions.get(String(r.room_id))||''),complete:Boolean(r.complete),

@@ -13,7 +13,7 @@ import { NON_DESKTOP_WORKSPACE_MEDIA } from '@/lib/layout-breakpoints'
 type ReservationRow=Parameters<typeof ReservationsBoard>[0]['rows'][number]
 type Category='all'|'Arrival'|'Stayover'|'Checkout'|'Out/In'|'Vacant'
 type CorrectionNote={id:string;kind:'found'|'fixed';note:string;at:string}
-type OpsRow=ReservationRow&{nameOnly?:boolean;hasArrived?:boolean;turnover?:boolean;expectedArrivalTime?:string|null;cleanOrder?:number|null;tubCleanDue?:boolean;tubCleanCompleted?:boolean;tubAssignedTo?:string}
+type OpsRow=ReservationRow&{nameOnly?:boolean;hasArrived?:boolean;turnover?:boolean;departureLabel?:string;expectedArrivalTime?:string|null;cleanOrder?:number|null;tubCleanDue?:boolean;tubCleanCompleted?:boolean;tubAssignedTo?:string}
 function reservationType(row:ReservationRow){
  const value=String(row.operationalStatus||row.status||'').toLowerCase()
  if(value.includes('out/in'))return 'Out/In'
@@ -65,6 +65,7 @@ function arrivalServiceLabel(type:string,row:OpsRow,guest:ReturnType<typeof acti
 }
 function housekeepingGuest(type:string,row:OpsRow,guest:ReturnType<typeof activeGuest>,condition:string){
  const out=Boolean(roomOutLabel(row))
+ if(type==='Checkout'&&row.departureLabel)return row.departureLabel
  if(type==='Stayover')return out?'—':'Yes'
  if(type==='Checkout')return !out&&condition==='Occupied'?'Yes':'—'
  if(type==='Arrival'||type==='Out/In'){
@@ -328,6 +329,7 @@ export default function RoomOperationsWorkspace({serviceDate,todayDate,rows,canM
    </div>
    <label className="ths-ops-search"><Search size={18}/><input aria-label={occupancyOnly?'Find room':'Find room or guest'} placeholder={occupancyOnly?'Find room':'Find room or guest'} value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<button type="button" aria-label="Clear search" onClick={()=>setQuery('')}><X size={16}/></button>}</label>
    </>}
+   {occupancyOnly&&liveRows.some(row=>row.departureLabel?.startsWith('Departed at'))&&<p style={{fontSize:13}}>Departure times show when staff marked the room OUT.</p>}
    <div className="ths-blankets-week-summary" style={{display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:8,padding:'10px 13px',margin:'8px 0 12px',border:'1px solid #dce5e9',borderRadius:12,background:'#f6fafb',color:'#355468',fontSize:13}}>
     <strong>Weekly blanket replacements</strong><span>{blanketError?'Unavailable':!blanketWeekStart?'Loading…':eligibleRows.length?eligibleRows.filter(row=>Boolean(blanketStatus[row.roomId])).length+' of '+eligibleRows.length+' eligible rooms confirmed':'No rooms due'}{blanketWeekStart?' · week of '+blanketWeekStart:''}</span>
     {blanketError&&<span role="alert" style={{color:'#9b3c43'}}>{blanketError}</span>}
@@ -338,7 +340,7 @@ export default function RoomOperationsWorkspace({serviceDate,todayDate,rows,canM
       {['Room','Service',occupancyOnly?'Guest in room':'Guest','Housekeeper','Live condition','Blankets','Details'].map(label=><th key={label} scope="col" style={{padding:'12px 14px',whiteSpace:'nowrap',borderBottom:'1px solid #dce5e9'}}>{label}</th>)}
      </tr></thead>
      <tbody>{filtered.map(row=>{
-      if(row.nameOnly)return <tr key={row.roomId} style={{borderBottom:'1px solid #e7edf0'}}><th scope="row" style={{padding:'12px 14px'}}>{row.roomName}</th><td/><td style={{padding:'12px 14px'}}>{row.turnover&&(row.hasArrived?'Yes':'Arriving at '+arrivalTime(row,row.arriving||null))}</td><td style={{padding:'12px 14px'}}>{row.assignedTo}</td><td colSpan={3} style={{padding:'12px 14px',whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{row.roomNotes?.trim()&&<span className="ths-ops-note-preview">{row.roomNotes}</span>}</td></tr>
+      if(row.nameOnly)return <tr key={row.roomId} style={{borderBottom:'1px solid #e7edf0'}}><th scope="row" style={{padding:'12px 14px'}}>{row.roomName}</th><td/><td style={{padding:'12px 14px'}}>{row.departureLabel||row.turnover&&(row.hasArrived?'Yes':'Arriving at '+arrivalTime(row,row.arriving||null))}</td><td style={{padding:'12px 14px'}}>{row.assignedTo}</td><td colSpan={3} style={{padding:'12px 14px',whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{row.roomNotes?.trim()&&<span className="ths-ops-note-preview">{row.roomNotes}</span>}</td></tr>
       const type=reservationType(row)
       const condition=roomCondition(row)
       const tone=conditionTone(condition)
@@ -382,7 +384,7 @@ export default function RoomOperationsWorkspace({serviceDate,todayDate,rows,canM
    {correctionNotesError&&<p role="alert" style={{color:'#9a4646',fontSize:12}}>Correction notes could not be loaded. Refresh Room Operations to try again.</p>}
    {effectiveDisplayMode==='cards'&&<div className="ths-ops-room-list">
     {filtered.map(row=>{
-     if(row.nameOnly)return <div className="ths-ops-room-row ths-ops-room-card" key={row.roomId}><strong>{row.roomName}</strong>{row.turnover&&<span>{row.hasArrived?'Yes':'Arriving at '+arrivalTime(row,row.arriving||null)}</span>}{row.assignedTo&&<span>Assigned: {row.assignedTo}</span>}{row.roomNotes?.trim()&&<span className="ths-ops-card-note" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{row.roomNotes}</span>}</div>
+     if(row.nameOnly)return <div className="ths-ops-room-row ths-ops-room-card" key={row.roomId}><strong>{row.roomName}</strong>{row.departureLabel?<span>{row.departureLabel}</span>:row.turnover&&<span>{row.hasArrived?'Yes':'Arriving at '+arrivalTime(row,row.arriving||null)}</span>}{row.assignedTo&&<span>Assigned: {row.assignedTo}</span>}{row.roomNotes?.trim()&&<span className="ths-ops-card-note" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{row.roomNotes}</span>}</div>
      const type=reservationType(row)
      const condition=roomCondition(row)
      const guest=activeGuest(row,serviceDate)

@@ -1,3 +1,4 @@
+import {departureLabels} from '@/lib/housekeeping-departure'
 import {roomStaff,nameOnlyRoom,hideGuestNames,visibleStay} from '@/lib/room-guest-privacy'
 import { redirect } from 'next/navigation'
 import StaffShell from '@/components/StaffShell'
@@ -59,17 +60,18 @@ export default async function ReservationsPage({searchParams}:{searchParams:Prom
 
   const linksByRoom=new Map<string,any>(links.map((link:any)=>[String(link.room_id),link]))
   // Include all 17 operational rooms, even when there is no reservation link.
+  const departure=await departureLabels(admin,serviceDate,hidden)
   const staffName=hidden?(await admin.from('staff_members').select('name').eq('auth_user_id',gate.access.userId).maybeSingle()).data?.name||'':''
   const rows=rooms.map((room:any)=>{
     const roomId=String(room.id)
     const link=linksByRoom.get(roomId)||{}
     const current=housekeepingByRoom.get(roomId)||{}
     if(hidden&&nameOnlyRoom(current,link.reservation_status,staffName,(opsDetailsRes.data||[]).find(r=>r.room_id===roomId)?.tub_clean_assigned_to))
-      return {roomId,roomName:roomNameById.get(roomId)||'Room',nameOnly:true,turnover:/^out\/in$/i.test(current.reservation_status||link.reservation_status),arriving:stayById.get(String(link.arriving_reservation_id))||null,expectedArrivalTime:expectedTimes.get(roomId)||'',hasArrived:arrived.has(roomId),roomNotes:String(current.notes||''),assignedTo:roomStaff(current.assigned_to,(opsDetailsRes.data||[]).find(r=>r.room_id===roomId)?.tub_clean_assigned_to)}
+      return {roomId,roomName:roomNameById.get(roomId)||'Room',nameOnly:true,departureLabel:departure(current,link.reservation_status),turnover:/^out\/in$/i.test(current.reservation_status||link.reservation_status),arriving:stayById.get(String(link.arriving_reservation_id))||null,expectedArrivalTime:expectedTimes.get(roomId)||'',hasArrived:arrived.has(roomId),roomNotes:String(current.notes||''),assignedTo:roomStaff(current.assigned_to,(opsDetailsRes.data||[]).find(r=>r.room_id===roomId)?.tub_clean_assigned_to)}
     const currentCondition=conditionForDay(current,carryConditions.get(roomId)||'')
     return {
       roomId,
-      hasArrived:hidden&&arrived.has(roomId),expectedArrivalTime:expectedTimes.get(roomId)||'',
+      departureLabel:departure(current,link.reservation_status),hasArrived:hidden&&arrived.has(roomId),expectedArrivalTime:expectedTimes.get(roomId)||'',
       roomName:roomNameById.get(roomId)||'Room',
       status:String(link.reservation_status||current.reservation_status||'Vacant'),
       primary:link.primary_reservation_id?stayById.get(String(link.primary_reservation_id))||null:null,
