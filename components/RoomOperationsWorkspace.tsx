@@ -277,6 +277,7 @@ export default function RoomOperationsWorkspace({serviceDate,todayDate,rows,canM
   const guest=activeGuest(row,serviceDate)?.guest_name||''
   return !query.trim()||[row.roomName,guest,row.roomNotes||'',row.assignedTo||'',...(correctionNotes[row.roomId]||[]).map(note=>note.note)].some(value=>String(value).toLowerCase().includes(query.trim().toLowerCase()))
  }),[liveRows,category,conditionsOnly,query,serviceDate,correctionNotes])
+ const outlineRoom=(row:OpsRow)=>occupancyOnly&&Boolean(!row.nameOnly||row.assignedTo?.trim()||row.roomNotes?.trim()||row.departureLabel||row.turnover)
  const eligibleRows=liveRows.filter(row=>!row.nameOnly&&blanketEligible.includes(row.roomId))
  return <div className={'ths-unified-operations ths-operations-simplified'+(isChangingDate?' is-date-loading':'')}>
    {!occupancyOnly&&!embeddedCards&&<div role="tablist" aria-label="Room boards" style={{display:'flex',gap:6,marginBottom:14}}><button type="button" role="tab" aria-selected={boardView==='rooms'} onClick={()=>setBoardView('rooms')} style={{padding:'9px 16px',borderRadius:10,border:'1px solid #d6e4e8',background:boardView==='rooms'?'#dcefeb':'#fff',fontWeight:700,cursor:'pointer'}}>Rooms & guests</button><button type="button" role="tab" aria-selected={boardView==='calendar'} onClick={()=>setBoardView('calendar')} style={{padding:'9px 16px',borderRadius:10,border:'1px solid #d6e4e8',background:boardView==='calendar'?'#dcefeb':'#fff',fontWeight:700,cursor:'pointer'}}>Reservation calendar</button></div>}
@@ -341,7 +342,7 @@ export default function RoomOperationsWorkspace({serviceDate,todayDate,rows,canM
       {['Room','Service',occupancyOnly?'Guest in room':'Guest','Housekeeper','Live condition','Blankets','Details'].map(label=><th key={label} scope="col" style={{padding:'12px 14px',whiteSpace:'nowrap',borderBottom:'1px solid #dce5e9'}}>{label}</th>)}
      </tr></thead>
      <tbody>{filtered.map(row=>{
-      if(row.nameOnly)return <tr key={row.roomId} style={{borderBottom:'1px solid #e7edf0'}}><th scope="row" style={{padding:'12px 14px'}}>{row.roomName}</th><td/><td style={{padding:'12px 14px'}}>{row.departureLabel||row.turnover&&(row.hasArrived?'Yes':'Arriving at '+arrivalTime(row,row.arriving||null))}</td><td style={{padding:'12px 14px'}}>{row.assignedTo}</td><td colSpan={3} style={{padding:'12px 14px',whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{row.roomNotes?.trim()&&<span className="ths-ops-note-preview">{row.roomNotes}</span>}</td></tr>
+      if(row.nameOnly)return <tr data-room-outline={outlineRoom(row)} key={row.roomId} style={{borderBottom:'1px solid #e7edf0'}}><th scope="row" style={{padding:'12px 14px'}}>{row.roomName}</th><td/><td style={{padding:'12px 14px'}}>{row.departureLabel||row.turnover&&(row.hasArrived?'Yes':'Arriving at '+arrivalTime(row,row.arriving||null))}</td><td style={{padding:'12px 14px'}}>{row.assignedTo}</td><td colSpan={3} style={{padding:'12px 14px',whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{row.roomNotes?.trim()&&<span className="ths-ops-note-preview">{row.roomNotes}</span>}</td></tr>
       const type=reservationType(row)
       const condition=roomCondition(row)
       const tone=conditionTone(condition)
@@ -352,7 +353,7 @@ export default function RoomOperationsWorkspace({serviceDate,todayDate,rows,canM
       const editor=(name:'room_notes'|'packages'|'inspection'|'tub_assignee')=>(event:React.MouseEvent)=>navigate(event,'room',undefined,name)
       const breakfast=(event:React.MouseEvent)=>{event.stopPropagation();router.push('/front-desk?date='+encodeURIComponent(shiftDate(serviceDate,1))+'&roomId='+encodeURIComponent(row.roomId))}
 
-      return <tr key={row.roomId} tabIndex={0} role="button" aria-label={`Open ${row.roomName} room interactions`} onClick={open} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open()}}} style={{borderBottom:'1px solid #e7edf0',cursor:'pointer'}}>
+      return <tr data-room-outline={outlineRoom(row)} key={row.roomId} tabIndex={0} role="button" aria-label={`Open ${row.roomName} room interactions`} onClick={open} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open()}}} style={{borderBottom:'1px solid #e7edf0',cursor:'pointer'}}>
        <th scope="row" style={{padding:'12px 14px',whiteSpace:'nowrap'}}><span className="ths-ops-room-name-with-out">{row.roomName}{roomOutLabel(row)&&<sup className="ths-ops-out-sup" title="Room marked OUT; tip collection initials shown if available" aria-label={'Room marked '+roomOutLabel(row)}>{roomOutLabel(row)}</sup>}</span></th>
        <td style={{padding:'12px 14px',whiteSpace:'nowrap'}}>{occupancyOnly?type:arrivalServiceLabel(type,row,guest)}{String(row.serviceType||'').toUpperCase()==='RF'?' · RF':''}</td>
        <td style={{padding:'12px 14px'}}>{occupancyOnly?housekeepingGuest(type,row,guest,condition):guest?.guest_name||'—'}</td>
@@ -385,13 +386,13 @@ export default function RoomOperationsWorkspace({serviceDate,todayDate,rows,canM
    {correctionNotesError&&<p role="alert" style={{color:'#9a4646',fontSize:12}}>Correction notes could not be loaded. Refresh Room Operations to try again.</p>}
    {effectiveDisplayMode==='cards'&&<div className="ths-ops-room-list">
     {filtered.map(row=>{
-     if(row.nameOnly)return <div className="ths-ops-room-row ths-ops-room-card" key={row.roomId}><strong>{row.roomName}</strong>{row.departureLabel?<span>{row.departureLabel}</span>:row.turnover&&<span>{row.hasArrived?'Yes':'Arriving at '+arrivalTime(row,row.arriving||null)}</span>}{row.assignedTo&&<span>Assigned: {row.assignedTo}</span>}{row.roomNotes?.trim()&&<span className="ths-ops-card-note" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{row.roomNotes}</span>}</div>
+     if(row.nameOnly)return <div data-room-outline={outlineRoom(row)} className="ths-ops-room-row ths-ops-room-card" key={row.roomId}><strong>{row.roomName}</strong>{row.departureLabel?<span>{row.departureLabel}</span>:row.turnover&&<span>{row.hasArrived?'Yes':'Arriving at '+arrivalTime(row,row.arriving||null)}</span>}{row.assignedTo&&<span>Assigned: {row.assignedTo}</span>}{row.roomNotes?.trim()&&<span className="ths-ops-card-note" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{row.roomNotes}</span>}</div>
      const type=reservationType(row)
      const condition=roomCondition(row)
      const guest=activeGuest(row,serviceDate)
      const service=String(row.serviceType||'').trim().toUpperCase()
      const tone=conditionTone(condition)
-     return <button className={`ths-ops-room-row ths-ops-room-card tone-${tone}`} type="button" key={row.roomId} onClick={()=>setSelected({roomId:row.roomId,reservationId:guest?.id||undefined,view:!occupancyOnly&&guest?'guest':'room'})}>
+     return <button data-room-outline={outlineRoom(row)} className={`ths-ops-room-row ths-ops-room-card tone-${tone}`} type="button" key={row.roomId} onClick={()=>setSelected({roomId:row.roomId,reservationId:guest?.id||undefined,view:!occupancyOnly&&guest?'guest':'room'})}>
       <span className="ths-ops-room-info">
        <span className="ths-ops-card-top">
         <span className="ths-ops-room-name">{row.roomName}{roomOutLabel(row)&&<sup className="ths-ops-out-sup" title="Room marked OUT; initials if recorded" aria-label={'Room marked '+roomOutLabel(row)}>{roomOutLabel(row)}</sup>}<span className="ths-ops-activity">{arrivalServiceLabel(type,row,guest)}{service==='RF'?' · RF':''}</span></span>

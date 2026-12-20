@@ -806,3 +806,18 @@
     color:#edf5fa;
   }
 }
+
+@media screen {
+  .ths-ops-full-table tbody tr[data-room-outline="true"] > :is(th,td) {
+    border-block:1px solid #89a7ad !important;
+  }
+  .ths-ops-full-table tbody tr[data-room-outline="true"] > :first-child {
+    border-inline-start:1px solid #89a7ad !important;
+  }
+  .ths-ops-full-table tbody tr[data-room-outline="true"] > :last-child {
+    border-inline-end:1px solid #89a7ad !important;
+  }
+  .ths-unified-operations .ths-ops-room-card[data-room-outline="true"] {
+    border:1px solid #89a7ad !important;
+  }
+}
