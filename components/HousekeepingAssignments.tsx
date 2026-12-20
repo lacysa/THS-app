@@ -303,7 +303,7 @@ export default function HousekeepingAssignments({initialDate,selectedDate,onDate
           if (room) void saveAssignment(room, person.name)
         }}>
           <option value="">Choose unassigned room…</option>
-          {available.map(room => <option key={room.roomId} value={room.roomId}>{room.roomName}{room.lateCheckout?' · Late checkout 12 PM':''} · {taskLabel(room)}</option>)}
+          {available.map(room => <option key={room.roomId} value={room.roomId}>{room.roomName}{room.lateCheckout?' · Late checkout · 12 PM':''} · {taskLabel(room)}</option>)}
         </select>
       </label>}
     </section>
@@ -408,7 +408,7 @@ export default function HousekeepingAssignments({initialDate,selectedDate,onDate
       {!data?.readOnly && <div className="hka-deep-form">
         <label>Room
           <select aria-label="Deep clean room" value={deepRoom} onChange={e=>setDeepRoom(e.target.value)}>
-            <option value="">Select room…</option>{rooms.filter(room=>!deepCleans.some(task=>task.room_id===room.roomId)).map(room=><option key={room.roomId} value={room.roomId}>{room.roomName}{room.lateCheckout?' · Late checkout 12 PM':''}</option>)}
+            <option value="">Select room…</option>{rooms.filter(room=>!deepCleans.some(task=>task.room_id===room.roomId)).map(room=><option key={room.roomId} value={room.roomId}>{room.roomName}{room.lateCheckout?' · Late checkout · 12 PM':''}</option>)}
           </select>
         </label>
         <label>Housekeeper

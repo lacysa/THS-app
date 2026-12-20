@@ -253,13 +253,17 @@ export default function ReservationCalendar({serviceDate}:{serviceDate:string}){
               const compactStatus=statusText.replace(/^Vacant \((Clean|Dirty)\)$/i,'$1').replace(/^Ready for Room Check$/i,'Needs check')
               const coveredByStay=[...stays.values()].some(stay=>day>=stay.arrival&&day<stay.departure)
               return <div key={day} data-service-date={day} style={{gridColumn:dayIndex+1,gridRow:1,position:'relative'}} className={'ths-calendar-day-bg '+(blocked?'blocked':c?'imported':'unknown')}>
-                <button type="button" className={'ths-calendar-empty-slot'+(note&&!coveredByStay?' has-note':'')+(statusText&&!coveredByStay?' has-status':'')} title={[room.name,pretty(day),!coveredByStay?statusText:'',!coveredByStay?note?.text:''].filter(Boolean).join(' · ')} aria-label={['Open '+room.name+' on '+pretty(day),roomStatus?.lateCheckout?'Late checkout 12 PM':'',!coveredByStay?statusText:'',!coveredByStay?note?.text:''].filter(Boolean).join(' · ')} onClick={()=>setActiveRoom({roomId:room.id,date:day})}>
+                <button type="button" className={'ths-calendar-empty-slot'+(note&&!coveredByStay?' has-note':'')+(statusText&&!coveredByStay?' has-status':'')} title={[room.name,pretty(day),!coveredByStay?statusText:'',!coveredByStay?note?.text:''].filter(Boolean).join(' · ')} aria-label={['Open '+room.name+' on '+pretty(day),roomStatus?.lateCheckout?'Late checkout · 12 PM':'',!coveredByStay?statusText:'',!coveredByStay?note?.text:''].filter(Boolean).join(' · ')} onClick={()=>setActiveRoom({roomId:room.id,date:day})}>
                   {!coveredByStay&&statusText&&<span className="ths-calendar-status-chip" title={statusText}>{compactStatus}</span>}
                   {note&&!coveredByStay&&<span className="ths-calendar-note-text" title={note.text}>{note.text}</span>}
                 </button>
-                {roomStatus?.lateCheckout&&<span style={{position:'absolute',top:0,right:2,zIndex:5,pointerEvents:'none'}}><LateCheckoutBadge compact/></span>}
               </div>
             })}
+            {data.days.map((day,index)=>roomStatuses.get(day+'|'+room.id)?.lateCheckout&&(
+              <div key={'late-'+day} style={{gridColumn:index+1,gridRow:2,minWidth:0,padding:'2px 4px 4px 0',textAlign:'center'}}>
+                <LateCheckoutBadge wrap/>
+              </div>
+            ))}
             {bars.map(bar=><button key={bar.reservationId} type="button" className={"ths-calendar-stay"+(bar.possibleCancellation?" ths-calendar-possible-cancellation":"")+(isCurrentArrivalOrStayover(bar)?" ths-calendar-stay-condition":"")+(isCheckedOut(bar)?" ths-calendar-stay-condition ths-calendar-checked-out":"")} style={{gridColumn:`${bar.first+1} / ${bar.last+2}`,...(isCurrentArrivalOrStayover(bar)?{background:stayBackground(bar)}:{})}} title={bar.guest+(bar.possibleCancellation?' · POSSIBLE CANCELLATION':'')+' · '+bar.arrival+' to '+bar.departure+(isCheckedOut(bar)?' · Checked out':'')+(data.canRemove?' · Hold to remove':'')}
               onPointerDown={event=>{
                 if(!data.canRemove||event.button!==0)return

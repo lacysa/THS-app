@@ -243,7 +243,7 @@ export default function HousekeepingInspectionMode({date,onDateChange,initialRoo
     {shown.length>1&&!isPendingFocus&&<div className="hki-nav">
       <button type="button" disabled={currentIndex<=0||saving} onClick={()=>setSelectedId(shown[currentIndex-1].roomId)}><ChevronLeft size={16}/>Previous</button>
       <label><span>Jump to room</span><select aria-label="Choose inspection room" value={current?.roomId||''} onChange={e=>setSelectedId(e.target.value)} disabled={saving}>
-        {shown.map((room)=><option key={room.roomId} value={room.roomId}>{room.roomName}{room.lateCheckout?' · Late checkout 12 PM':''}{isRecheck(room)?' · Recheck':''}</option>)}
+        {shown.map((room)=><option key={room.roomId} value={room.roomId}>{room.roomName}{room.lateCheckout?' · Late checkout · 12 PM':''}{isRecheck(room)?' · Recheck':''}</option>)}
       </select></label>
       <button type="button" disabled={currentIndex>=shown.length-1||saving} onClick={()=>setSelectedId(shown[currentIndex+1].roomId)}>Next<ChevronRight size={16}/></button>
     </div>}
