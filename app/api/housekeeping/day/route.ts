@@ -259,7 +259,7 @@ export async function GET(req: NextRequest) {
       .select('room_id,assigned_to,instructions,completed_at').eq('service_date',serviceDate)
     if (deepError) throw new Error(deepError.message)
     const deepByRoom = new Map((deepTasks || []).map((task:any)=>[String(task.room_id),task]))
-    const [tubStates,isLate] = await Promise.all([loadTubTaskStates(admin,serviceDate),loadLateCheckouts(admin,serviceDate)])
+    const [tubStates,checkoutTimeFor] = await Promise.all([loadTubTaskStates(admin,serviceDate),loadLateCheckouts(admin,serviceDate)])
     const rows = (rooms || []).map((room: any) => {
       // Reservation imports may identify a future blocked date before the
       // housekeeping daily row is created. Never display it as cleanable.
@@ -275,7 +275,7 @@ export async function GET(req: NextRequest) {
 
       return {
         roomId: room.id,
-        lateCheckout:isLate(String(room.id)), roomName: room.name,
+        lateCheckoutTime:checkoutTimeFor(String(room.id)), roomName: room.name,
         sortOrder: room.sort_order,
         deepClean: deep ? { assignedTo:String(deep.assigned_to||''), instructions:String(deep.instructions||''), completed:Boolean(deep.completed_at) } : null,
         tubCleanDue: Boolean(tubStates.get(String(room.id))?.due),
@@ -416,7 +416,7 @@ export async function GET(req: NextRequest) {
     // Only the assigned-room rows above may be acted upon by housekeeping.
     const dailyOverview = assignedOnlyView ? rows.map((row:any)=>({
       roomId:row.roomId,
-      roomName:row.roomName,lateCheckout:row.lateCheckout,
+      roomName:row.roomName,lateCheckoutTime:row.lateCheckoutTime,
       reservationStatus:row.reservationStatus,
       assignedTo:row.assignedTo,
       roomCondition:row.roomCondition,

@@ -5,7 +5,7 @@ import {useCallback,useEffect,useMemo,useState} from 'react'
 import {CheckCircle2,ClipboardCheck,RefreshCw} from 'lucide-react'
 import {roomCheckStage,isUnreadyCondition} from '@/lib/room-check-queue'
 
-type ArrivalRoom={lateCheckout?:boolean;
+type ArrivalRoom={lateCheckoutTime?:string|null;
  roomId:string;roomName:string;reservationStatus:string;roomCondition:string;
  assignedTo:string;inspected:boolean;issueOpen:boolean;issueNote:string;
  complete:boolean;readyForInspection:boolean;inspectionSubmitted:boolean;
@@ -54,7 +54,7 @@ export default function TodaysArrivals(){
     const status=complete?'Passed':correcting?'Needs correction':waiting?'Not ready':'Walkthrough due'
     const href='/room-checks?date='+encodeURIComponent(date)+'&inspectionRoom='+encodeURIComponent(room.roomId)
     return <article key={room.roomId} className={'tha-card '+(complete?'passed':correcting?'correction':waiting?'waiting':'due')}>
-     <div className="tha-head"><div><small>ARRIVAL · FINAL CHECK</small><h2>{room.roomName}{room.lateCheckout&&<LateCheckoutBadge/>}</h2></div><span className="tha-pill">{status}</span></div>
+     <div className="tha-head"><div><small>ARRIVAL · FINAL CHECK</small><h2>{room.roomName}<LateCheckoutBadge time={room.lateCheckoutTime}/></h2></div><span className="tha-pill">{status}</span></div>
      <p className="tha-detail">Room condition: <strong>{room.roomCondition||'Not recorded'}</strong></p>
      {room.assignedTo?.trim()&&<p className="tha-detail">Last assigned: <strong>{room.assignedTo}</strong></p>}
      {room.issueOpen&&room.issueNote&&<p className="tha-detail">Correction: {room.issueNote}</p>}

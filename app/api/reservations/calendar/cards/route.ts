@@ -30,7 +30,7 @@ export async function GET(req:NextRequest){
   if(!validDate(date))return NextResponse.json({error:'Invalid date'},{status:400})
 
   const admin=createSupabaseAdmin()
-  const [isLate,roomsResult,linksResult,dailyResult]=await Promise.all([
+  const [checkoutTimeFor,roomsResult,linksResult,dailyResult]=await Promise.all([
     loadLateCheckouts(admin,date),
     admin.from('rooms').select('id,name,sort_order').eq('active',true).order('sort_order'),
     admin.from('reservation_daily_links').select('room_id,reservation_status,primary_reservation_id,arriving_reservation_id,stay_reservation_id,departing_reservation_id').eq('service_date',date),
@@ -77,7 +77,7 @@ export async function GET(req:NextRequest){
       stripHold:String(now.strip_hold||''),
       roomNotes:String(now.notes||''),
       breakfastTag:Boolean(now.breakfast_tag),
-      lateCheckout:isLate(roomId),lateArrival:Boolean(now.late_arrival),
+      lateCheckoutTime:checkoutTimeFor(roomId),lateArrival:Boolean(now.late_arrival),
       roomCondition:condition,
       nextShiftCondition:String(now.next_shift_condition||''),
       complete:Boolean(now.complete),

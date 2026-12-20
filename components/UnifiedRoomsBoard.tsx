@@ -23,7 +23,7 @@ import {
 } from 'lucide-react'
 
 type DeepCleanInfo={assignedTo:string;instructions:string;completed:boolean}
-type DailyOverviewRow={lateCheckout?:boolean;deepClean?:DeepCleanInfo|null;roomId:string;roomName:string;reservationStatus:string;assignedTo:string;roomCondition:string;serviceType:string;notes:string;complete:boolean;isMine:boolean}
+type DailyOverviewRow={lateCheckoutTime?:string|null;deepClean?:DeepCleanInfo|null;roomId:string;roomName:string;reservationStatus:string;assignedTo:string;roomCondition:string;serviceType:string;notes:string;complete:boolean;isMine:boolean}
 type Access={
   userId?:string|null
   name?:string|null
@@ -37,7 +37,7 @@ type Access={
 
 type StaffOption={id:string;name:string;roleLabel?:string;fullRoomCleanLimit?:number}
 type PackageOption={id:string;name:string;price:number|null;available:boolean}
-type RoomRow={lateCheckout?:boolean;
+type RoomRow={lateCheckoutTime?:string|null;
   deepClean?:DeepCleanInfo|null
   roomId:string
   roomName:string
@@ -841,7 +841,7 @@ export default function UnifiedRoomsBoard({initialDate,initialRoomId,initialInsp
     {message&&<div className="module-message" role="status">{message}</div>}
     {loading?<div className="module-empty">Loading room overview…</div>:<div className="rooms-staff-reference-cards" style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,260px),1fr))',gap:12}}>
       {dailyOverview.map(row=><article key={row.roomId} className={row.isMine?'rooms-staff-reference-card is-mine':'rooms-staff-reference-card'}>
-        <div className="rooms-staff-reference-title"><strong>{row.roomName}{row.lateCheckout&&<LateCheckoutBadge/>}</strong><span>{derivedLiveCondition(row)||'Not recorded'}</span></div>
+        <div className="rooms-staff-reference-title"><strong>{row.roomName}<LateCheckoutBadge time={row.lateCheckoutTime}/></strong><span>{derivedLiveCondition(row)||'Not recorded'}</span></div>
         <div className="rooms-staff-reference-tags"><span>{row.reservationStatus||'No activity'}</span>{row.serviceType&&<span>{row.serviceType}</span>}{row.isMine&&<span className="mine">Your assignment</span>}</div>
         <div className="rooms-staff-reference-assigned"><span>Assigned to</span><strong>{row.assignedTo?.trim()||'Unassigned'}</strong></div>
         {row.deepClean&&<p className="rooms-staff-reference-detail"><strong>Deep clean {row.deepClean.completed?'complete':'needed'}:</strong> {row.deepClean.assignedTo||'Unassigned'}{row.deepClean.instructions?' · '+row.deepClean.instructions:''}</p>}
@@ -874,7 +874,7 @@ export default function UnifiedRoomsBoard({initialDate,initialRoomId,initialInsp
       <div className="rooms-staff-overview-head"><strong>Daily room overview</strong><span>Read-only context for all rooms. Only your assigned rooms can be updated below.</span></div>
       <div className="rooms-staff-overview-scroll"><table><thead><tr><th>Room</th><th>Activity</th><th>Housekeeper</th><th>Condition</th><th>Room notes</th></tr></thead><tbody>
       {dailyOverview.map(row=><tr key={row.roomId} className={row.isMine?'is-mine':''}>
-        <th scope="row">{row.roomName}{row.lateCheckout&&<LateCheckoutBadge/>}{row.deepClean&&<small>Deep clean {row.deepClean.completed?'complete':'needed'} · {row.deepClean.assignedTo||'Unassigned'}{row.deepClean.instructions?' · '+row.deepClean.instructions:''}</small>}{row.isMine&&<small>Your room</small>}</th>
+        <th scope="row">{row.roomName}<LateCheckoutBadge time={row.lateCheckoutTime}/>{row.deepClean&&<small>Deep clean {row.deepClean.completed?'complete':'needed'} · {row.deepClean.assignedTo||'Unassigned'}{row.deepClean.instructions?' · '+row.deepClean.instructions:''}</small>}{row.isMine&&<small>Your room</small>}</th>
         <td><span className="rooms-staff-daily-status">{row.reservationStatus||'—'}{/^OUT(?:-[A-Z]{2,4})?$/i.test(String(row.serviceType||'').trim())&&<span className="rooms-staff-out-tag">OUT</span>}{/^OUT-([A-Z]{2,4})$/i.test(String(row.serviceType||'').trim())&&<span className="rooms-staff-tip-tag">Tips · {String(row.serviceType).trim().split('-')[1].toUpperCase()}</span>}</span></td>
         <td>{row.assignedTo?.trim()||'Unassigned'}</td>
         <td>{derivedLiveCondition(row)||'Not recorded'}</td>
@@ -890,7 +890,7 @@ export default function UnifiedRoomsBoard({initialDate,initialRoomId,initialInsp
         <div className="rooms-staff-reference-cards">
           {dailyOverview.map(row=><article key={row.roomId} className={row.isMine?'rooms-staff-reference-card is-mine':'rooms-staff-reference-card'}>
             <div className="rooms-staff-reference-title">
-              <strong>{row.roomName}{row.lateCheckout&&<LateCheckoutBadge/>}</strong>
+              <strong>{row.roomName}<LateCheckoutBadge time={row.lateCheckoutTime}/></strong>
               <span>{derivedLiveCondition(row)||'Not recorded'}</span>
             </div>
             <div className="rooms-staff-reference-tags">
@@ -911,7 +911,7 @@ export default function UnifiedRoomsBoard({initialDate,initialRoomId,initialInsp
       <summary className="rooms-stayover-heading"><div><strong>All stayovers · reference</strong><span>Read-only room status, assigned staff and notes · tap to expand</span></div><span>{dailyOverview.filter(room=>normalize(room.reservationStatus)==='stayover').length} rooms <ChevronDown size={15}/></span></summary>
       <div className="rooms-stayover-grid">
         {dailyOverview.filter(room=>normalize(room.reservationStatus)==='stayover').map(room=><div className="rooms-stayover-item" key={room.roomId} style={{display:'grid',gap:5}}>
-          <strong>{room.roomName}{room.lateCheckout&&<LateCheckoutBadge/>}</strong>
+          <strong>{room.roomName}<LateCheckoutBadge time={room.lateCheckoutTime}/></strong>
           <small>{room.serviceType==='RF'?'Refresh requested':'No service requested'} · {derivedLiveCondition(room)||'Occupied'}</small>
           <small>Assigned: {room.assignedTo?.trim()||'Unassigned'}</small>
           {room.notes?.trim()&&<small style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>Room note: {room.notes.trim()}</small>}
@@ -969,7 +969,7 @@ export default function UnifiedRoomsBoard({initialDate,initialRoomId,initialInsp
       <div className="rooms-focus-heading"><strong>Choose a room</strong><span>{searchedRows.length} shown</span></div>
       <div className="rooms-room-picker" role="group" aria-label="Select room">
         {searchedRows.map(row=>{const state=roomWorkflowState({...row,checkIssueOpen:row.checkIssueOpen||checkByRoom.get(row.roomId)?.issueOpen});return <button type="button" key={row.roomId} aria-pressed={selectedRow?.roomId===row.roomId} className={`rooms-picker-item ${state} ${selectedRow?.roomId===row.roomId?'chosen':''}`} onClick={()=>focusRoom(row)}>
-          <span className="rooms-picker-name">{row.roomName}{row.lateCheckout&&<LateCheckoutBadge/>}</span>{row.lateArrival&&<span className="rooms-late-chip">Late arrival</span>}<span className="rooms-picker-sub">{row.serviceType||row.reservationStatus||'Room'}{row.assignedTo?` · ${row.assignedTo}`:''}</span>{row.deepClean&&<span className="rooms-daily-out">Deep clean {row.deepClean.completed?'done':'needed'}</span>}{row.breakfastTag&&<span className="rooms-breakfast-chip">Breakfast</span>}<span className="rooms-picker-state">{state==='blocked'?'Blocked':state==='correction'?'Fix needed':state==='self'?'Self-check':state==='inspection'||state==='final'?'Inspect':state==='ready'?'Ready':isRefresh(row)?(row.complete?'Refresh complete':'Refresh requested'):state==='occupied'?'Occupied · no service':normalize(row.roomCondition)==='vacant (dirty)'?'Dirty · needs clean':'Needs cleaning'}</span>{row.notes?.trim()&&<span className="rooms-picker-note" title={row.notes}>Notes: {row.notes}</span>}
+          <span className="rooms-picker-name">{row.roomName}<LateCheckoutBadge time={row.lateCheckoutTime}/></span>{row.lateArrival&&<span className="rooms-late-chip">Late arrival</span>}<span className="rooms-picker-sub">{row.serviceType||row.reservationStatus||'Room'}{row.assignedTo?` · ${row.assignedTo}`:''}</span>{row.deepClean&&<span className="rooms-daily-out">Deep clean {row.deepClean.completed?'done':'needed'}</span>}{row.breakfastTag&&<span className="rooms-breakfast-chip">Breakfast</span>}<span className="rooms-picker-state">{state==='blocked'?'Blocked':state==='correction'?'Fix needed':state==='self'?'Self-check':state==='inspection'||state==='final'?'Inspect':state==='ready'?'Ready':isRefresh(row)?(row.complete?'Refresh complete':'Refresh requested'):state==='occupied'?'Occupied · no service':normalize(row.roomCondition)==='vacant (dirty)'?'Dirty · needs clean':'Needs cleaning'}</span>{row.notes?.trim()&&<span className="rooms-picker-note" title={row.notes}>Notes: {row.notes}</span>}
         </button>})}
       </div>
       <div className="rooms-focus-heading rooms-focus-detail-title"><strong>Room details</strong><span>Changes save without leaving this page</span></div>
@@ -1005,7 +1005,7 @@ export default function UnifiedRoomsBoard({initialDate,initialRoomId,initialInsp
                     return <tr key={row.roomId} className={row.checkIssueOpen?'has-issue':''}>
                       <td className="rooms-table-sticky">
                         <button type="button" className="rooms-table-room" onClick={()=>openRoomCard(row)}>
-                          <strong>{row.roomName}{row.lateCheckout&&<LateCheckoutBadge/>}</strong>
+                          <strong>{row.roomName}<LateCheckoutBadge time={row.lateCheckoutTime}/></strong>
                           <small>{row.reservationStatus||'No status'}{row.deepClean?' · Deep clean '+(row.deepClean.completed?'complete':'needed'):''}</small>
                         </button>
                       </td>
@@ -1075,7 +1075,7 @@ export default function UnifiedRoomsBoard({initialDate,initialRoomId,initialInsp
             }}>
               <div className="rooms-card-title">
                 <span className="rooms-chevron">{isOpen?<ChevronDown size={18}/>:<ChevronRight size={18}/>}</span>
-                <span><strong>{row.roomName}{row.lateCheckout&&<LateCheckoutBadge/>}</strong><small>{row.reservationStatus||'No status'}{row.serviceType&&!/^OUT(?:-[A-Z]{2,4})?$/i.test(row.serviceType.trim())?` · ${row.serviceType}`:''}</small><span className="rooms-card-daily-tags">{row.deepClean&&<span className={row.deepClean.completed?'rooms-daily-tips':'rooms-daily-out'}>Deep clean {row.deepClean.completed?'complete':'needed'}{row.deepClean.assignedTo?' · '+row.deepClean.assignedTo:''}</span>}{row.tubCleanDue&&<span className="rooms-daily-out">Tub clean needed</span>}{row.tubCleanCompleted&&<span className="rooms-daily-tips">Tub cleaned</span>}{/^OUT(?:-[A-Z]{2,4})?$/i.test(String(row.serviceType||'').trim())&&<span className="rooms-daily-out">OUT</span>}{/^OUT-([A-Z]{2,4})$/i.test(String(row.serviceType||'').trim())&&<span className="rooms-daily-tips">Tips collected · {String(row.serviceType).trim().split('-')[1].toUpperCase()}</span>}</span><span className={row.assignedTo?.trim()?'rooms-assigned-housekeeper':'rooms-assigned-housekeeper unassigned'}><UserRoundCheck size={13}/>{row.assignedTo?.trim()||'Unassigned'}</span></span>
+                <span><strong>{row.roomName}<LateCheckoutBadge time={row.lateCheckoutTime}/></strong><small>{row.reservationStatus||'No status'}{row.serviceType&&!/^OUT(?:-[A-Z]{2,4})?$/i.test(row.serviceType.trim())?` · ${row.serviceType}`:''}</small><span className="rooms-card-daily-tags">{row.deepClean&&<span className={row.deepClean.completed?'rooms-daily-tips':'rooms-daily-out'}>Deep clean {row.deepClean.completed?'complete':'needed'}{row.deepClean.assignedTo?' · '+row.deepClean.assignedTo:''}</span>}{row.tubCleanDue&&<span className="rooms-daily-out">Tub clean needed</span>}{row.tubCleanCompleted&&<span className="rooms-daily-tips">Tub cleaned</span>}{/^OUT(?:-[A-Z]{2,4})?$/i.test(String(row.serviceType||'').trim())&&<span className="rooms-daily-out">OUT</span>}{/^OUT-([A-Z]{2,4})$/i.test(String(row.serviceType||'').trim())&&<span className="rooms-daily-tips">Tips collected · {String(row.serviceType).trim().split('-')[1].toUpperCase()}</span>}</span><span className={row.assignedTo?.trim()?'rooms-assigned-housekeeper':'rooms-assigned-housekeeper unassigned'}><UserRoundCheck size={13}/>{row.assignedTo?.trim()||'Unassigned'}</span></span>
               </div>
               <div className={`rooms-state-pill ${state}`}>
                 {roomWorkflowLabel(effectiveRow)}

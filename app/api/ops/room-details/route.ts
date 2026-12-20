@@ -1,3 +1,4 @@
+import {checkoutOptions,defaultCheckout} from '@/lib/checkout-clock'
 import {NextRequest,NextResponse} from 'next/server'
 import {canUseModule} from '@/lib/access'
 import {loadTubTaskStates} from '@/lib/ops-tub'
@@ -44,15 +45,18 @@ export async function PATCH(req:NextRequest){
  const now=new Date().toISOString()
  const patch:Record<string,unknown>={room_id:roomId,service_date:date,updated_by:access.userId,updated_at:now}
  if(action==='times'){
-  if(![body.expectedArrivalTime,body.actualArrivalTime,body.lateCheckoutTime].every(validTime))
+  if(![body.expectedArrivalTime,body.actualArrivalTime].every(validTime))
    return NextResponse.json({error:'Times must be HH:MM in 24-hour format'},{status:400})
   patch.expected_arrival_time=body.expectedArrivalTime
   patch.actual_arrival_time=body.actualArrivalTime
-  patch.late_checkout_time=body.lateCheckoutTime
  }else if(action==='lateCheckoutTag'){
   if(!manager)return NextResponse.json({error:'Management access required'},{status:403})
   if(typeof body.enabled!=='boolean')return NextResponse.json({error:'Invalid late checkout value'},{status:400})
+  const time=body.lateCheckoutTime??defaultCheckout
+  if(body.enabled&&!checkoutOptions.includes(time))
+   return NextResponse.json({error:'Choose a 15-minute interval after 11 AM'},{status:400})
   patch.late_checkout=body.enabled
+  patch.late_checkout_time=body.enabled?time:null
  }else if(action==='trayReturned'){
   patch.tray_returned_at=now
  }else if(action==='trayReset'){

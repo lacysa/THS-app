@@ -1,4 +1,5 @@
 'use client'
+import {checkoutClock,checkoutOptions,defaultCheckout} from '@/lib/checkout-clock'
 import LateCheckoutBadge from '@/components/LateCheckoutBadge'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {AlertTriangle,Ban,BedDouble,Check,ChevronDown,ChevronRight,Clock3,DoorOpen,RefreshCw,Pencil,Save,Wallet,X} from 'lucide-react'
@@ -59,7 +60,7 @@ export default function OpsRoomHub({roomId,date,reservationId,onClose,onUpdate,i
  const [approval,setApproval]=useState<{signed:boolean;initials:string}|null>(null)
  const [manualPackageDraft,setManualPackageDraft]=useState<string[]>([])
  const [roomOrder,setRoomOrder]=useState('')
- const [times,setTimes]=useState({expectedArrivalTime:'',actualArrivalTime:'',lateCheckoutTime:''})
+ const [times,setTimes]=useState({expectedArrivalTime:'',actualArrivalTime:''})
  const refresh=useCallback(()=>setReload(n=>n+1),[])
  useEffect(()=>{let active=true;fetch('/api/ops/inspection-signoff?date='+encodeURIComponent(date),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(v=>{if(active)setApproval(v?.rooms?.[roomId]||null)}).catch(()=>{});return()=>{active=false}},[date,roomId,reload])
  async function approveInspection(){if(busy)return;setBusy(true);setError('');try{const r=await fetch('/api/ops/inspection-signoff',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({date,roomId})});const value=await r.json();if(!r.ok)throw new Error(value.error||'Unable to sign off');refresh();window.dispatchEvent(new CustomEvent('ths:live-data-refresh'))}catch(e:any){setError(String(e.message||e))}finally{setBusy(false)}}
@@ -70,7 +71,7 @@ export default function OpsRoomHub({roomId,date,reservationId,onClose,onUpdate,i
   setError('')
   fetch('/api/ops/room?roomId='+encodeURIComponent(roomId)+'&date='+encodeURIComponent(date)+(reservationId?'&reservationId='+encodeURIComponent(reservationId):''),{cache:'no-store',signal:controller.signal})
    .then(async response=>{const value=await response.json();if(!response.ok)throw new Error(value.error||'Could not load room');return value as Data})
-   .then(value=>{if(!controller.signal.aborted){setData(value);setRoomNotes(value.daily?.notes||'');setManualPackageDraft(value.manualPackageIds||[]);setRoomOrder(value.daily?.clean_order==null?'':String(value.daily.clean_order));setTimes({expectedArrivalTime:value.serviceDetails?.expected_arrival_time?.slice(0,5)||'',actualArrivalTime:value.serviceDetails?.actual_arrival_time?.slice(0,5)||'',lateCheckoutTime:value.serviceDetails?.late_checkout_time?.slice(0,5)||''})}})
+   .then(value=>{if(!controller.signal.aborted){setData(value);setRoomNotes(value.daily?.notes||'');setManualPackageDraft(value.manualPackageIds||[]);setRoomOrder(value.daily?.clean_order==null?'':String(value.daily.clean_order));setTimes({expectedArrivalTime:value.serviceDetails?.expected_arrival_time?.slice(0,5)||'',actualArrivalTime:value.serviceDetails?.actual_arrival_time?.slice(0,5)||''})}})
    .catch(e=>{if(!controller.signal.aborted)setError(String(e.message||'Could not load room'))})
    .finally(()=>{if(!controller.signal.aborted)setLoading(false)})
   return()=>controller.abort()
@@ -200,10 +201,10 @@ export default function OpsRoomHub({roomId,date,reservationId,onClose,onUpdate,i
    refreshPending?'The requested refresh has not been marked complete.':''
 
  async function saveTiming(){
-  await run('/api/ops/room-details',{roomId,date,action:'times',expectedArrivalTime:times.expectedArrivalTime||null,actualArrivalTime:times.actualArrivalTime||null,lateCheckoutTime:times.lateCheckoutTime||null},'Room timing saved')
+  await run('/api/ops/room-details',{roomId,date,action:'times',expectedArrivalTime:times.expectedArrivalTime||null,actualArrivalTime:times.actualArrivalTime||null},'Room timing saved')
  }
- async function toggleLateCheckout(){
-  await run('/api/ops/room-details',{roomId,date,action:'lateCheckoutTag',enabled:!Boolean(data?.serviceDetails?.late_checkout)},'Late checkout updated')
+ async function saveLateCheckout(enabled:boolean,lateCheckoutTime=defaultCheckout){
+  await run('/api/ops/room-details',{roomId,date,action:'lateCheckoutTag',enabled,lateCheckoutTime},'Late checkout updated')
  }
  async function updateStrip(action:'request'|'clear'){
   if(!daily||!canManage)return
@@ -315,7 +316,7 @@ export default function OpsRoomHub({roomId,date,reservationId,onClose,onUpdate,i
  return <div className="ops-hub-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}>
   <section className="ops-hub-sheet ops-hub-compact" role="dialog" aria-modal="true" aria-label="Room operations hub">
    <header className="ops-hub-head">
-    <div><small>Ops · {dateLabel(date)}</small><h2>{data?.room.name||'Room operations'}{data?.serviceDetails?.late_checkout&&<LateCheckoutBadge/>}</h2><span>{data?.occupancyOnly?'Room & tasks':data?.stay?.guest_name||'No reservation'}{data?.stay?.reservation_number?' · #'+data.stay.reservation_number:''}</span></div>
+    <div><small>Ops · {dateLabel(date)}</small><h2>{data?.room.name||'Room operations'}{data?.serviceDetails?.late_checkout&&<LateCheckoutBadge time={data.serviceDetails.late_checkout_time||defaultCheckout}/>}</h2><span>{data?.occupancyOnly?'Room & tasks':data?.stay?.guest_name||'No reservation'}{data?.stay?.reservation_number?' · #'+data.stay.reservation_number:''}</span></div>
     <button type="button" aria-label="Close room operations" onClick={onClose}><X size={20}/></button>
    </header>
    <div className="ops-hub-content">
@@ -573,9 +574,18 @@ export default function OpsRoomHub({roomId,date,reservationId,onClose,onUpdate,i
         <input type="time" aria-label="Expected arrival" value={times.expectedArrivalTime} disabled={!canManage||!daily||busy} onChange={e=>setTimes(current=>({...current,expectedArrivalTime:e.target.value}))} style={{width:142,maxWidth:'100%',border:'1px solid #d6e4e8',padding:'7px 8px',borderRadius:9,background:'#fff',color:'#233d49'}}/>
        </label>
        {canManage&&daily&&<button type="button" className="ops-hub-secondary" disabled={busy||times.expectedArrivalTime===(data.serviceDetails?.expected_arrival_time?.slice(0,5)||'')} onClick={()=>void saveTiming()} style={{padding:'7px 11px'}}><Save size={14}/> Save</button>}
-       <button type="button" disabled={!canManage||!daily||busy} onClick={()=>void toggleLateCheckout()} aria-pressed={Boolean(data.serviceDetails?.late_checkout)} className={'ops-hub-secondary'+(data.serviceDetails?.late_checkout?' selected':'')} style={{padding:'7px 11px',borderColor:data.serviceDetails?.late_checkout?'#71afa0':undefined,background:data.serviceDetails?.late_checkout?'#e4f5ee':undefined}}>
-        {data.serviceDetails?.late_checkout&&<Check size={14}/>} Late checkout · 12 PM
+       <button type="button" disabled={!canManage||!daily||busy} onClick={()=>void saveLateCheckout(!data.serviceDetails?.late_checkout)} aria-pressed={Boolean(data.serviceDetails?.late_checkout)} className={'ops-hub-secondary'+(data.serviceDetails?.late_checkout?' selected':'')} style={{padding:'7px 11px',borderColor:data.serviceDetails?.late_checkout?'#71afa0':undefined,background:data.serviceDetails?.late_checkout?'#e4f5ee':undefined}}>
+        {data.serviceDetails?.late_checkout&&<Check size={14}/>} Late checkout
        </button>
+       {canManage&&daily&&data.serviceDetails?.late_checkout&&<label>
+        Departure time
+        <select aria-label="Late checkout time" disabled={busy}
+         value={data.serviceDetails.late_checkout_time?.slice(0,5)||defaultCheckout}
+         onChange={e=>void saveLateCheckout(true,e.target.value)}
+         style={{marginLeft:6,padding:'7px 10px',borderRadius:9,border:'1px solid #ecc570',background:'#fff1c2',color:'#794100',fontWeight:700}}>
+         {checkoutOptions.map(time=><option key={time} value={time}>{checkoutClock(time)}</option>)}
+        </select>
+       </label>}
       </div>
       {!daily&&<p className="ops-hub-muted">No operational record exists for this date. Management controls become available once the room day is scheduled.</p>}
      </div>}

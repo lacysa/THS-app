@@ -1,3 +1,4 @@
+import {defaultCheckout} from '@/lib/checkout-clock'
 import {departureLabels} from '@/lib/housekeeping-departure'
 import {housekeepingActivity,roomStaff,nameOnlyRoom,hideGuestNames,visibleStay} from '@/lib/room-guest-privacy'
 import { redirect } from 'next/navigation'
@@ -30,14 +31,14 @@ export default async function ReservationsPage({searchParams}:{searchParams:Prom
     admin.from('rooms').select('id,name,sort_order').eq('active',true).order('sort_order'),
     admin.from('reservation_daily_links').select('*').eq('service_date',serviceDate),
     admin.from('housekeeping_daily_rooms').select('room_id,assigned_to,clean_order,reservation_status,late_arrival,strip_hold,service_type,room_condition,next_shift_condition,complete,inspected,housekeeper_attested_by,ha_signed_by,foh_signed_by,check_issue_open,notes,breakfast_tag,updated_by').eq('service_date',serviceDate),
-     admin.from('room_ops_details').select('room_id,late_checkout,actual_arrival_time,expected_arrival_time,tub_clean_assigned_to').eq('service_date',serviceDate)
+     admin.from('room_ops_details').select('room_id,late_checkout,late_checkout_time,actual_arrival_time,expected_arrival_time,tub_clean_assigned_to').eq('service_date',serviceDate)
   ])
 
   const rooms=roomsRes.data||[]
   const links=linksRes.data||[]
   const housekeeping=housekeepingRes.data||[]
   const carryConditions=await previousVacantConditions(admin,serviceDate,housekeeping)
-   const lateRooms=new Set((opsDetailsRes.data||[]).filter(r=>r.late_checkout).map(r=>String(r.room_id)))
+   const lateRooms=new Map<string,string>((opsDetailsRes.data||[]).filter(r=>r.late_checkout).map(r=>[String(r.room_id),r.late_checkout_time||defaultCheckout]))
  const arrived=new Set((opsDetailsRes.data||[]).filter(r=>r.actual_arrival_time).map(r=>String(r.room_id)))
  const expectedTimes=new Map<string,string>((opsDetailsRes.data||[]).map((item:any)=>[String(item.room_id),String(item.expected_arrival_time||'')]))
   const housekeepingByRoom=new Map<string,any>(
@@ -86,7 +87,7 @@ export default async function ReservationsPage({searchParams}:{searchParams:Prom
       assignedTo:String(current.assigned_to||''),
       cleanOrder:current.clean_order==null?null:Number(current.clean_order),
       breakfastTag:Boolean(current.breakfast_tag),
-      lateCheckout:lateRooms.has(roomId),lateArrival:Boolean(current.late_arrival),
+      lateCheckoutTime:lateRooms.get(roomId)??null,lateArrival:Boolean(current.late_arrival),
       roomCondition:currentCondition,
       nextShiftCondition:String(current.next_shift_condition||''),
       complete:Boolean(current.complete),
