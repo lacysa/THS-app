@@ -47,6 +47,7 @@ export default function TodaysCleans({mode='cleans',initialDate,initialRoomId}:{
  const [error,setError]=useState('')
  const [message,setMessage]=useState('')
  const [staffName,setStaffName]=useState('')
+ const [blanketEligibility,setBlanketEligibility]=useState<{date:string;ids:string[]}>({date:'',ids:[]})
  const [blankets,setBlankets]=useState<Record<string,{changedAt:string;changedBy:string}>>({})
  const [manager,setManager]=useState(false)
  const [hospitalityAssistant,setHospitalityAssistant]=useState(false)
@@ -61,7 +62,7 @@ export default function TodaysCleans({mode='cleans',initialDate,initialRoomId}:{
    const response=await fetch('/api/housekeeping/day?'+(canSeeTeam?'':'scope=mine&')+'date='+encodeURIComponent(date),{cache:'no-store'})
    const data=await response.json();if(!response.ok)throw new Error(data.error||'Unable to load your rooms.')
    setRows(data.rows||[])
-   if(mode==='cleans'){const br=await fetch('/api/housekeeping/blankets?date='+encodeURIComponent(date),{cache:'no-store'});if(br.ok){const bd=await br.json();setBlankets(bd.rooms||{})}}
+   if(mode==='cleans'){const br=await fetch('/api/housekeeping/blankets?date='+encodeURIComponent(date),{cache:'no-store'});if(br.ok){const bd=await br.json();setBlankets(bd.rooms||{});setBlanketEligibility({date,ids:bd.eligibleRoomIds||[]})}else{setBlanketEligibility({date:'',ids:[]});setError('Unable to verify weekly blanket requirements.')}}
    setStaffOptions(data.staffOptions||[])
    setReadOnly(Boolean(self.access?.isPreviewMode))
    setHospitalityAssistant(caps.includes('hospitality_assistant'))
@@ -206,7 +207,7 @@ export default function TodaysCleans({mode='cleans',initialDate,initialRoomId}:{
     {mode==='cleans'&&!(task==='tub'?r.tubAssignedTo:r.assignedTo)?.trim()&&<p className="ths-clean-detail"><strong>Needs housekeeping assignment</strong></p>}
     <p className="ths-clean-status">{task==='tub'?'Tub clean due · '+(r.roomCondition||'Room condition unchanged'):task==='strip'?'Strip requested · ready to strip':optional?'Optional · Awaiting a refresh request':failed?(done?'Correction submitted · awaiting reinspection':'Inspection failed · correction needed'):passed?'Inspection passed':done?(mode==='refreshes'?'Refresh complete':'Finished · sent for inspection'):waiting?'Occupied · Awaiting checkout':orderLocked?'Finish your earlier numbered room first':inProgress?'Cleaning in progress':'Ready to clean'}</p>
 
-    {mode==='cleans'&&<div className="ths-blanket-inline" style={{borderColor:blankets[r.roomId]?'#79b996':'#dfc17b',background:blankets[r.roomId]?'#edf8ef':'#fff7e6'}}><span>{blankets[r.roomId]?'Blankets replaced this week · confirmed '+new Date(blankets[r.roomId].changedAt).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/Detroit'}):'Weekly blanket replacement not yet confirmed'}</span>{!blankets[r.roomId]&&!waiting&&canWorkRoom&&<button type="button" disabled={readOnly||Boolean(busy)} onClick={()=>void markBlanket(r)}>Confirm blankets replaced</button>}</div>}
+    {mode==='cleans'&&blanketEligibility.date===date&&blanketEligibility.ids.includes(r.roomId)&&<div className="ths-blanket-inline" style={{borderColor:blankets[r.roomId]?'#79b996':'#dfc17b',background:blankets[r.roomId]?'#edf8ef':'#fff7e6'}}><span>{blankets[r.roomId]?'Blankets replaced this week · confirmed '+new Date(blankets[r.roomId].changedAt).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/Detroit'}):'Weekly blanket replacement not yet confirmed'}</span>{!blankets[r.roomId]&&!waiting&&canWorkRoom&&<button type="button" disabled={readOnly||Boolean(busy)} onClick={()=>void markBlanket(r)}>Confirm blankets replaced</button>}</div>}
     {mode==='refreshes'&&manager&&!done&&!r.assignedTo.trim()&&available.some(item=>item.roomId===r.roomId)&&<button type="button" disabled={readOnly||Boolean(busy)} onClick={()=>void claim(r)}>Start RF</button>}
     {waiting&&<button type="button" disabled>Begin cleaning</button>}
     {!optional&&!waiting&&canWorkRoom&&!(hospitalityAssistant&&teamDisplay)&&!readOnly&&!orderLocked&&r.hasDailyRecord!==false&&(

@@ -1,3 +1,4 @@
+import {blanketOccupancy} from '@/lib/blanket-occupancy'
 import {NextRequest,NextResponse} from 'next/server'
 import {canUseModule} from '@/lib/access'
 import {createSupabaseAdmin} from '@/lib/supabase/admin'
@@ -212,6 +213,7 @@ export async function GET(req:NextRequest){
   id:String(event.id),note:String(event.message||''),type:String(event.event_type),
   at:String(event.created_at),author:String(nameByUser.get(String(event.actor_user_id))||event.actor_name||'Room team')
  }))
+ const occupiedForBlankets=await blanketOccupancy(admin,date)
  const blanketWeek=blanketWeekStart(date)
  const {data:blanketRecord,error:blanketError}=await admin.from('housekeeping_blanket_changes')
   .select('changed_at,changed_by').eq('room_id',roomId).eq('week_start',blanketWeek).maybeSingle()
@@ -224,6 +226,7 @@ export async function GET(req:NextRequest){
   blanketActor=String(member?.name||'')
  }
  return NextResponse.json({room:{id:roomResult.data.id,name:roomResult.data.name},date,daily,stay,
+  blanketEligible:occupiedForBlankets?.has(roomId)??null,
   blanketWeekStart:blanketWeek,
   blanketChange:blanketRecord?{changedAt:String(blanketRecord.changed_at),changedBy:String(blanketRecord.changed_by||''),changedByName:blanketActor}:null,
   permissions:{canManage,canInspect,canEditBlankets},staffNames,staff,mentionableStaff,lastAssigned,lastCleaned,packageOptions,manualPackageIds,importedPackageIds,managerInitials,pmsActivity:String(link?.reservation_status||'Vacant'),

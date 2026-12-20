@@ -1,3 +1,4 @@
+import {blanketOccupancy} from '@/lib/blanket-occupancy'
 import {NextRequest,NextResponse} from 'next/server'
 import {getStaffAccess,canUseModule} from '@/lib/access'
 import {createSupabaseAdmin} from '@/lib/supabase/admin'
@@ -20,7 +21,9 @@ export async function GET(req:NextRequest){
  const names=new Map((staff?.data||[]).map(item=>[String(item.auth_user_id),String(item.name||'')]))
  const rooms:Record<string,{changedAt:string;changedBy:string;changedByName:string}>={}
  for(const item of data||[])rooms[item.room_id]={changedAt:item.changed_at,changedBy:item.changed_by||'',changedByName:names.get(String(item.changed_by||''))||''}
- return NextResponse.json({weekStart:weekStart(date as string),rooms},{headers:{'cache-control':'private, no-store'}})
+ const occupied=await blanketOccupancy(createSupabaseAdmin(),date as string)
+ if(!occupied)return NextResponse.json({error:'Unable to verify recent occupancy'},{status:500})
+ return NextResponse.json({weekStart:weekStart(date as string),rooms,eligibleRoomIds:Array.from(occupied)},{headers:{'cache-control':'private, no-store'}})
 }
 export async function PATCH(req:NextRequest){
  const access=await getStaffAccess()
@@ -63,6 +66,9 @@ export async function PATCH(req:NextRequest){
    if(String(tub?.tub_clean_assigned_to||'').trim().toLowerCase()!==person.name.toLowerCase())
     return NextResponse.json({error:'This room is not assigned to you'},{status:403})
   }
+  const occupied=await blanketOccupancy(admin,date)
+  if(!occupied)return NextResponse.json({error:'Unable to verify recent occupancy'},{status:500})
+  if(!occupied.has(roomId))return NextResponse.json({error:'No blanket change due. No occupancy recorded in the last seven days.'},{status:409})
   const {error:saveError}=await admin.from('housekeeping_blanket_changes').insert({
    room_id:roomId,week_start:week,changed_at:new Date().toISOString(),changed_by:access.userId
   })
