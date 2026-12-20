@@ -9,7 +9,9 @@ export async function departureLabels(admin:ReturnType<typeof createSupabaseAdmi
   const clock=new Intl.DateTimeFormat('en-US',{timeZone:'America/Detroit',hour:'numeric',minute:'2-digit',hour12:true})
   for(const event of data||[]){
    if(!event.created_at||times.has(event.room_id))continue
-   times.set(event.room_id,clock.format(new Date(event.created_at)).replace(/\s/g,'').toLowerCase())
+   const time=clock.format(new Date(event.created_at)).replace(/\s/g,'').toLowerCase()
+   // Keep the latest OUT even when its time is hidden. Never fall back to an earlier mark.
+   times.set(event.room_id,time.endsWith('pm')&&time!=='12:00pm'?'':time)
   }
  }
  return (row:any,linkedStatus:unknown)=>{
