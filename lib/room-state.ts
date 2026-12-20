@@ -19,7 +19,21 @@ export function normalizeRoomValue(value:unknown){return String(value||'').trim(
 export function isCheckoutAwaitingOut(row:RoomLike){
   const activity=normalizeRoomValue(row.reservationStatus)
   const outConfirmed=/^OUT(?:-[A-Z]{2,4})?$/i.test(String(row.serviceType||'').trim())
+  // Passing inspection retires OUT and tip markers. Only same-day verified
+  // work can replace OUT as departure evidence, never a seeded clean label.
+  if(row.complete&&row.inspected&&!row.checkIssueOpen&&
+    ['vacant (clean)','ready','room ready','ready for guest'].includes(normalizeRoomValue(row.roomCondition)))return false
   return (activity==='checkout'||activity==='out/in')&&!outConfirmed
+}
+export function checkoutPendingForRecord(row:{
+  reservation_status?:unknown; service_type?:unknown; room_condition?:unknown
+  complete?:unknown; inspected?:unknown; check_issue_open?:unknown
+}){
+  return isCheckoutAwaitingOut({
+    reservationStatus:String(row.reservation_status||''),serviceType:String(row.service_type||''),
+    roomCondition:String(row.room_condition||''),complete:Boolean(row.complete),
+    inspected:Boolean(row.inspected),checkIssueOpen:Boolean(row.check_issue_open)
+  })
 }
 export function isStayoverRoom(row:RoomLike){return normalizeRoomValue(row.reservationStatus)==='stayover'}
 export function isRefreshRoom(row:RoomLike){return isStayoverRoom(row)&&String(row.serviceType||'').trim().toUpperCase()==='RF'}

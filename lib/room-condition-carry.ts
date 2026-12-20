@@ -1,3 +1,4 @@
+import { checkoutPendingForRecord } from '@/lib/room-state'
 /**
  * A dated staff condition wins over an inherited condition. Legacy reservation
  * imports sometimes seeded "Occupied" on an otherwise untouched future
@@ -13,6 +14,7 @@ export type ConditionDay={
   updated_by?:unknown
   complete?:unknown
   inspected?:unknown
+  check_issue_open?:unknown
   assigned_to?:unknown
 }
 
@@ -50,7 +52,7 @@ export function priorConditionCandidate(prior:ConditionDay):{condition:string;st
   if(!['vacant','dirty','blocked','checkout','out/in',''].includes(status))
     return {condition:'',stop:true}
   const isOut=/^OUT(?:-[A-Z]{2,4})?$/i.test(String(prior.service_type||'').trim())
-  if(['checkout','out/in'].includes(status)&&!isOut)
+  if(checkoutPendingForRecord(prior))
     return {condition:'Occupied',stop:true}
   if(isAutoOccupiedPlaceholder(prior))return {condition:'',stop:false}
   const value=String(prior.next_shift_condition||prior.room_condition||'').trim()
@@ -74,7 +76,7 @@ export async function previousVacantConditions(admin:any,date:string,rows:any[])
   const carried=new Map<string,string>()
   if(!targets.size)return carried
   const result=await admin.from('housekeeping_daily_rooms')
-    .select('room_id,service_date,reservation_status,service_type,room_condition,next_shift_condition,strip_hold,updated_by,complete,inspected,assigned_to')
+    .select('room_id,service_date,reservation_status,service_type,room_condition,next_shift_condition,strip_hold,updated_by,complete,inspected,check_issue_open,assigned_to')
     .lt('service_date',date)
     .order('service_date',{ascending:false})
     .limit(3000)

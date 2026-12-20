@@ -1,3 +1,4 @@
+import { checkoutPendingForRecord } from '@/lib/room-state'
 import { NextRequest, NextResponse } from 'next/server'
 import { getStaffAccess } from '@/lib/access'
 import { createSupabaseAdmin } from '@/lib/supabase/admin'
@@ -17,7 +18,7 @@ const normalizeCondition=(r:any)=>{
  if(!r)return ''
  if(blocked(r))return 'Vacant (Dirty)' // A hold never constitutes a clean verification.
  const status=clean(r.reservation_status).toLowerCase()
- if(status==='stayover'||(['checkout','out/in'].includes(status)&&!isOut(r.service_type)))return 'Occupied'
+ if(status==='stayover'||checkoutPendingForRecord(r))return 'Occupied'
  const value=clean(r.next_shift_condition||r.room_condition)
  if(['vacant (clean)','ready','ready for guest','room ready'].includes(value.toLowerCase()))return 'Vacant (Clean)'
  if(['vacant (dirty)','dirty','cleaning'].includes(value.toLowerCase()))return 'Vacant (Dirty)'
