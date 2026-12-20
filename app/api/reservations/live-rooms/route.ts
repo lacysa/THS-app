@@ -1,3 +1,4 @@
+import {hideGuestNames,visibleStay} from '@/lib/room-guest-privacy'
 import { NextRequest,NextResponse } from 'next/server'
 import { canUseModule } from '@/lib/access'
 import { createSupabaseAdmin } from '@/lib/supabase/admin'
@@ -31,6 +32,7 @@ export async function GET(req:NextRequest){
   const stayIds=[...new Set((linksResult.data||[]).flatMap((link:any)=>[
    link.arriving_reservation_id,link.stay_reservation_id,link.primary_reservation_id,link.departing_reservation_id
   ]).filter(Boolean).map(String))]
+  const hidden=hideGuestNames(gate.access)
   let stays:any[]=[]
   if(stayIds.length){
    const [staysResult,overridesResult]=await Promise.all([
@@ -39,7 +41,7 @@ export async function GET(req:NextRequest){
    ])
    if(staysResult.error||overridesResult.error)return NextResponse.json({error:'Could not refresh arrival information'},{status:500})
    const editedIds=new Set<string>((overridesResult.data||[]).filter((item:any)=>Object.prototype.hasOwnProperty.call(item.fields||{},'check_in_time')).map((item:any)=>String(item.reservation_id)))
-   stays=(staysResult.data||[]).map((stay:any)=>({...stay,checkInTimeManuallyEdited:editedIds.has(String(stay.id))}))
+   stays=(staysResult.data||[]).map((stay:any)=>visibleStay({...stay,checkInTimeManuallyEdited:editedIds.has(String(stay.id))},hidden))
   }
  return NextResponse.json({rooms:(result.data||[]).map((r:any)=>({
   roomId:String(r.room_id),expectedArrivalTime:expectedTimes.get(String(r.room_id))||'',assignedTo:String(r.assigned_to||''),cleanOrder:r.clean_order==null?null:Number(r.clean_order),roomNotes:String(r.notes||''),breakfastTag:Boolean(r.breakfast_tag),operationalStatus:String(r.reservation_status||''),

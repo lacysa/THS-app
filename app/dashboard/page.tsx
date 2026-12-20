@@ -1,3 +1,4 @@
+import {hideGuestNames,visibleStay} from '@/lib/room-guest-privacy'
 import { redirect } from 'next/navigation'
 import StaffShell from '@/components/StaffShell'
 import DailyDashboard from '@/components/DailyDashboard'
@@ -263,7 +264,7 @@ export default async function DashboardPage() {
       let stayRows:any[]=[]
       if (reservationIds.length) {
         const { data } = await admin.from('reservation_stays').select('*').in('id',reservationIds)
-        stayRows=data||[]
+        stayRows=(data||[]).map(stay=>visibleStay(stay,hideGuestNames(access)))
       }
       const stayById=new Map<string,any>(stayRows.map((row:any)=>[String(row.id),row] as [string,any]))
       reservationDaily=linkRows

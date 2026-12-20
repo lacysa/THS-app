@@ -1,3 +1,4 @@
+import {hideGuestNames} from '@/lib/room-guest-privacy'
 import {blanketOccupancy} from '@/lib/blanket-occupancy'
 import {NextRequest,NextResponse} from 'next/server'
 import {canUseModule} from '@/lib/access'
@@ -42,7 +43,7 @@ export async function GET(req:NextRequest){
   return NextResponse.json({error:'Selected reservation is not linked to this room on this date.'},{status:409})
  const chosen=reservationId||null
  let stay:any=null
- if(chosen){
+ if(chosen&&!hideGuestNames(gate.access)){
   const result=await admin.from('reservation_stays').select('id,reservation_number,guest_name,accompanying_guest,guest_phone,arrival_date,checkout_date,occupancy,rate_plan,check_in_time,products_raw,dietary_restrictions,guest_comments,innkeeper_notes,reason_for_visit').eq('id',chosen).maybeSingle()
   if(result.error)return NextResponse.json({error:'Unable to load guest stay'},{status:500})
   stay=result.data
@@ -225,7 +226,7 @@ export async function GET(req:NextRequest){
   if(memberError)return NextResponse.json({error:'Unable to identify blanket confirmation author'},{status:500})
   blanketActor=String(member?.name||'')
  }
- return NextResponse.json({room:{id:roomResult.data.id,name:roomResult.data.name},date,daily,stay,
+ return NextResponse.json({room:{id:roomResult.data.id,name:roomResult.data.name},date,daily,stay,occupancyOnly:hideGuestNames(gate.access),
   blanketEligible:occupiedForBlankets?.has(roomId)??null,
   blanketWeekStart:blanketWeek,
   blanketChange:blanketRecord?{changedAt:String(blanketRecord.changed_at),changedBy:String(blanketRecord.changed_by||''),changedByName:blanketActor}:null,

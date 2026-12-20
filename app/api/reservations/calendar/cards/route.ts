@@ -1,3 +1,4 @@
+import {hideGuestNames,visibleStay} from '@/lib/room-guest-privacy'
 import {NextRequest,NextResponse} from 'next/server'
 import {canUseModule} from '@/lib/access'
 import {createSupabaseAdmin} from '@/lib/supabase/admin'
@@ -45,7 +46,7 @@ export async function GET(req:NextRequest){
     .in('id',ids):null
   if(staysResult?.error)return NextResponse.json({error:'Could not load guest reservation details'},{status:500})
 
-  const stays=new Map<string,any>((staysResult?.data||[]).map((stay:any)=>[String(stay.id),stay]))
+  const stays=new Map<string,any>((staysResult?.data||[]).map((stay:any)=>[String(stay.id),visibleStay(stay,hideGuestNames(access))]))
   const current=new Map<string,any>((dailyResult.data||[]).map((room:any)=>[String(room.room_id),room]))
   const carried=await previousVacantConditions(admin,date,dailyResult.data||[])
   const linksByRoom=new Map<string,any>(links.map((link:any)=>[String(link.room_id),link]))

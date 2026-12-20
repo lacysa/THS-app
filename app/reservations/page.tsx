@@ -1,3 +1,4 @@
+import {hideGuestNames,visibleStay} from '@/lib/room-guest-privacy'
 import { redirect } from 'next/navigation'
 import StaffShell from '@/components/StaffShell'
 import RoomOperationsWorkspace from '@/components/RoomOperationsWorkspace'
@@ -45,12 +46,13 @@ export default async function ReservationsPage({searchParams}:{searchParams:Prom
     row.primary_reservation_id,row.arriving_reservation_id,row.stay_reservation_id,row.departing_reservation_id
   ]).filter(Boolean).map(String))]
 
+  const hidden=hideGuestNames(gate.access)
   let stays:any[]=[]
   if(ids.length){
     const result=await admin.from('reservation_stays').select('*').in('id',ids)
     const overridesResult=await admin.from('reservation_staff_overrides').select('reservation_id,fields').in('reservation_id',ids)
      const editedCheckIns=new Set<string>((overridesResult.data||[]).filter((item:any)=>Object.prototype.hasOwnProperty.call(item.fields||{},'check_in_time')).map((item:any)=>String(item.reservation_id)))
-     stays=(result.data||[]).map((stay:any)=>({...stay,checkInTimeManuallyEdited:editedCheckIns.has(String(stay.id))}))
+     stays=(result.data||[]).map((stay:any)=>visibleStay({...stay,checkInTimeManuallyEdited:editedCheckIns.has(String(stay.id))},hidden))
   }
   const stayById=new Map<string,any>(stays.map((stay:any)=>[String(stay.id),stay]))
 
@@ -92,5 +94,5 @@ export default async function ReservationsPage({searchParams}:{searchParams:Prom
   const canEdit=!gate.access.isPreviewMode && Boolean(gate.access.isAdmin || gate.access.capabilities?.some((cap:string)=>['manager','general_manager','operations_manager','owner'].includes(cap)))
   const roomGate=await canUseModule('housekeeping')
   const canManageRooms=canEdit && Boolean(roomGate.allowed)
-  return <StaffShell title="Rooms & Reservations"><LiveDataRefresh intervalMs={10000}/><RoomOperationsWorkspace serviceDate={serviceDate} todayDate={todayDate} rows={rows} canEdit={canEdit} canManageRooms={canManageRooms}/></StaffShell>
+  return <StaffShell title="Rooms & Reservations"><LiveDataRefresh intervalMs={10000}/><RoomOperationsWorkspace occupancyOnly={hidden} serviceDate={serviceDate} todayDate={todayDate} rows={rows} canEdit={canEdit} canManageRooms={canManageRooms}/></StaffShell>
 }

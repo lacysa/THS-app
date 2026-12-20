@@ -1,4 +1,5 @@
 'use client'
+import {parseArrivalClock,arrivalNoteTime} from '@/lib/room-guest-privacy'
 import {useEffect,useMemo,useState,useTransition} from 'react'
 import {useRouter} from 'next/navigation'
 import Link from 'next/link'
@@ -50,35 +51,6 @@ function activeGuest(row:ReservationRow,day:string){
   return Boolean(s.arrival_date&&s.checkout_date&&day>=s.arrival_date&&day<s.checkout_date)
  })||null
 }
-// Normalize imported, manager-entered and note-based times into the same display format.
-// Read saved room times (Postgres TIME, e.g. "14:00:00") and staff/PMS times
-// (e.g. "2:00 PM") without falling back to 4pm for valid values.
-function parseArrivalClock(raw?:string|null):string|null{
- const value=String(raw||'').trim()
- const match=/^(\d{1,2})(?::(\d{2}))?(?::\d{2})?\s*(a\.?m\.?|p\.?m\.?)?$/i.exec(value)
- if(!match)return null
- let hour=Number(match[1])
- const minute=Number(match[2]||0)
- const period=String(match[3]||'').replace(/\./g,'').toLowerCase()
- if(minute>59||hour>23||hour<0||(period&&(hour<1||hour>12)))return null
- if(period)hour=hour%12+(period==='pm'?12:0)
- const displayHour=hour%12||12
- return displayHour+(minute?':'+String(minute).padStart(2,'0'):'')+(hour>=12?'pm':'am')
-}
-function arrivalNoteTime(guest:ReturnType<typeof activeGuest>):string|null{
- if(!guest)return null
- // Only use a time explicitly tied to arrival/check-in, not meal or activity times.
- const notes=[guest.innkeeper_notes,guest.guest_comments]
- for(const note of notes){
-  const text=String(note||'')
-  const match=/\b(?:arrival|arriving|check[ -]?in|eta|expected arrival)\b(?:\s+(?:time|around|approximately|approx\.?|about|is|at|by))?\s*[:=–-]?\s*(\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)?)/i.exec(text)
-  if(match){
-   const time=parseArrivalClock(match[1])
-   if(time)return time
-  }
- }
- return null
-}
 function arrivalServiceLabel(type:string,row:OpsRow,guest:ReturnType<typeof activeGuest>){
  if(type!=='Arrival'&&type!=='Out/In')return type
  const expected=parseArrivalClock(row.expectedArrivalTime)
@@ -111,7 +83,7 @@ function conditionTone(condition:string){
  if(/occupied/.test(value))return 'occupied'
  return 'neutral'
 }
-export default function RoomOperationsWorkspace({serviceDate,todayDate,rows,canManageRooms,embeddedCards=false}:{serviceDate:string;todayDate:string;rows:ReservationRow[];canEdit?:boolean;canManageRooms:boolean;embeddedCards?:boolean}){
+export default function RoomOperationsWorkspace({serviceDate,todayDate,rows,canManageRooms,embeddedCards=false,occupancyOnly=false}:{occupancyOnly?:boolean;serviceDate:string;todayDate:string;rows:ReservationRow[];canEdit?:boolean;canManageRooms:boolean;embeddedCards?:boolean}){
  const router=useRouter()
  const [isChangingDate,startDateTransition]=useTransition()
  const [dateInput,setDateInput]=useState(serviceDate)
@@ -341,7 +313,7 @@ export default function RoomOperationsWorkspace({serviceDate,todayDate,rows,canM
     <button type="button" className={conditionsOnly?'active':''} aria-pressed={conditionsOnly} onClick={()=>setConditionsOnly(value=>!value)}><SlidersHorizontal size={16}/> Needs attention</button>
     {canManageRooms&&<Link className="ths-ops-assignments-link" href={'/housekeeping/assignments?date='+encodeURIComponent(serviceDate)}>Staff assignments</Link>}
    </div>
-   <label className="ths-ops-search"><Search size={18}/><input aria-label="Find room or guest" placeholder="Find room or guest" value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<button type="button" aria-label="Clear search" onClick={()=>setQuery('')}><X size={16}/></button>}</label>
+   <label className="ths-ops-search"><Search size={18}/><input aria-label={occupancyOnly?'Find room':'Find room or guest'} placeholder={occupancyOnly?'Find room':'Find room or guest'} value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<button type="button" aria-label="Clear search" onClick={()=>setQuery('')}><X size={16}/></button>}</label>
    </>}
    <div className="ths-blankets-week-summary" style={{display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:8,padding:'10px 13px',margin:'8px 0 12px',border:'1px solid #dce5e9',borderRadius:12,background:'#f6fafb',color:'#355468',fontSize:13}}>
     <strong>Weekly blanket replacements</strong><span>{blanketError?'Unavailable':!blanketWeekStart?'Loading…':eligibleRows.length?eligibleRows.filter(row=>Boolean(blanketStatus[row.roomId])).length+' of '+eligibleRows.length+' eligible rooms confirmed':'No rooms due'}{blanketWeekStart?' · week of '+blanketWeekStart:''}</span>
@@ -350,14 +322,14 @@ export default function RoomOperationsWorkspace({serviceDate,todayDate,rows,canM
    {effectiveDisplayMode==='table'&&<div className="ths-ops-table-scroll" style={{overflowX:'auto',width:'100%',WebkitOverflowScrolling:'touch',borderRadius:16,border:'1px solid #dce5e9',background:'white'}}>
     <table className="ths-ops-full-table" style={{width:'100%',borderCollapse:'collapse',minWidth:910,textAlign:'left',fontSize:14}}>
      <thead><tr style={{background:'#f0f6f8'}}>
-      {['Room','Service','Guest','Housekeeper','Live condition','Blankets','Details'].map(label=><th key={label} scope="col" style={{padding:'12px 14px',whiteSpace:'nowrap',borderBottom:'1px solid #dce5e9'}}>{label}</th>)}
+      {['Room','Service',occupancyOnly?'Guest in room':'Guest','Housekeeper','Live condition','Blankets','Details'].map(label=><th key={label} scope="col" style={{padding:'12px 14px',whiteSpace:'nowrap',borderBottom:'1px solid #dce5e9'}}>{label}</th>)}
      </tr></thead>
      <tbody>{filtered.map(row=>{
       const type=reservationType(row)
       const condition=roomCondition(row)
       const tone=conditionTone(condition)
       const guest=activeGuest(row,serviceDate)
-      const open=()=>setSelected({roomId:row.roomId,reservationId:guest?.id||undefined,view:guest?'guest':'room'})
+      const open=()=>setSelected({roomId:row.roomId,reservationId:guest?.id||undefined,view:!occupancyOnly&&guest?'guest':'room'})
       const navigate=(event:React.MouseEvent,view:'room'|'log',action?:string,editor?:'room_notes'|'packages'|'inspection'|'tub_assignee')=>{event.stopPropagation();setSelected({roomId:row.roomId,reservationId:guest?.id||undefined,view,action,editor})}
       const history=(action:string)=>(event:React.MouseEvent)=>navigate(event,'log',action)
       const editor=(name:'room_notes'|'packages'|'inspection'|'tub_assignee')=>(event:React.MouseEvent)=>navigate(event,'room',undefined,name)
@@ -366,7 +338,7 @@ export default function RoomOperationsWorkspace({serviceDate,todayDate,rows,canM
       return <tr key={row.roomId} tabIndex={0} role="button" aria-label={`Open ${row.roomName} room interactions`} onClick={open} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open()}}} style={{borderBottom:'1px solid #e7edf0',cursor:'pointer'}}>
        <th scope="row" style={{padding:'12px 14px',whiteSpace:'nowrap'}}><span className="ths-ops-room-name-with-out">{row.roomName}{roomOutLabel(row)&&<sup className="ths-ops-out-sup" title="Room marked OUT; tip collection initials shown if available" aria-label={'Room marked '+roomOutLabel(row)}>{roomOutLabel(row)}</sup>}</span></th>
        <td style={{padding:'12px 14px',whiteSpace:'nowrap'}}>{arrivalServiceLabel(type,row,guest)}{String(row.serviceType||'').toUpperCase()==='RF'?' · RF':''}</td>
-       <td style={{padding:'12px 14px'}}>{guest?.guest_name||'—'}</td>
+       <td style={{padding:'12px 14px'}}>{occupancyOnly?(condition==='Occupied'?'Yes':'—'):guest?.guest_name||'—'}</td>
        <td style={{padding:'12px 14px',whiteSpace:'nowrap',cursor:'pointer'}} tabIndex={0} role="button" aria-label={'View room cleaned history for '+row.roomName} title="View room cleaned history" onClick={event=>{event.stopPropagation();setSelected({roomId:row.roomId,reservationId:guest?.id||undefined,view:'log',action:'clean_completed'})}} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();setSelected({roomId:row.roomId,reservationId:guest?.id||undefined,view:'log',action:'clean_completed'})}}}>{row.assignedTo?.trim()||'—'}{row.assignedTo?.trim()&&row.cleanOrder!=null&&<sup style={{marginLeft:1,fontWeight:700}}>{row.cleanOrder}</sup>}</td>
        <td style={{padding:'12px 14px'}}><button type="button" className={`ths-ops-condition ths-ops-pill-action ${conditionTone(condition)}`} onClick={history("condition_changed")} title="View room condition history">{condition}</button></td>
        <td style={{padding:'12px 14px',whiteSpace:'nowrap',fontSize:12}}><button type="button" title="Open weekly blanket status in room card" aria-label={'Review or edit weekly blanket status for '+row.roomName} onClick={event=>{event.stopPropagation();setSelected({roomId:row.roomId,reservationId:guest?.id||undefined,view:'room'})}} style={{border:0,background:'transparent',padding:'7px 0',fontSize:12,color:blanketStatus[row.roomId]?'#306950':blanketEligible.includes(row.roomId)?'#8b704c':'#607680',textDecoration:'underline',textUnderlineOffset:3,cursor:'pointer'}}>{blanketStatus[row.roomId]?'Confirmed · '+new Date(blanketStatus[row.roomId].changedAt).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/Detroit'})+(blanketStatus[row.roomId].changedByName?' · '+blanketStatus[row.roomId].changedByName:''):blanketError?'Unavailable':!blanketWeekStart?'…':blanketEligible.includes(row.roomId)?'Not confirmed':'Not due'}</button></td>
@@ -401,14 +373,14 @@ export default function RoomOperationsWorkspace({serviceDate,todayDate,rows,canM
      const guest=activeGuest(row,serviceDate)
      const service=String(row.serviceType||'').trim().toUpperCase()
      const tone=conditionTone(condition)
-     return <button className={`ths-ops-room-row ths-ops-room-card tone-${tone}`} type="button" key={row.roomId} onClick={()=>setSelected({roomId:row.roomId,reservationId:guest?.id||undefined,view:guest?'guest':'room'})}>
+     return <button className={`ths-ops-room-row ths-ops-room-card tone-${tone}`} type="button" key={row.roomId} onClick={()=>setSelected({roomId:row.roomId,reservationId:guest?.id||undefined,view:!occupancyOnly&&guest?'guest':'room'})}>
       <span className="ths-ops-room-info">
        <span className="ths-ops-card-top">
         <span className="ths-ops-room-name">{row.roomName}{roomOutLabel(row)&&<sup className="ths-ops-out-sup" title="Room marked OUT; initials if recorded" aria-label={'Room marked '+roomOutLabel(row)}>{roomOutLabel(row)}</sup>}<span className="ths-ops-activity">{arrivalServiceLabel(type,row,guest)}{service==='RF'?' · RF':''}</span></span>
         <span className="ths-ops-card-condition"><span className={`ths-ops-condition ${tone}`}>{condition}</span><ChevronRight size={18} aria-hidden="true"/></span>
        </span>
        <span className="ths-ops-card-summary">
-        <span className="ths-ops-card-field"><span className="ths-ops-card-label">Guest</span><span className="ths-ops-card-value">{guest?.guest_name||'No active reservation'}</span></span>
+        <span className="ths-ops-card-field"><span className="ths-ops-card-label">{occupancyOnly?'Guest in room':'Guest'}</span><span className="ths-ops-card-value">{occupancyOnly?(condition==='Occupied'?'Yes':'—'):guest?.guest_name||'No active reservation'}</span></span>
         <span className="ths-ops-card-field"><span className="ths-ops-card-label">Housekeeper</span><span className="ths-ops-card-value">{row.assignedTo?.trim()||'Unassigned'}{row.assignedTo?.trim()&&row.cleanOrder!=null&&<sup style={{marginLeft:1,fontWeight:700}}>{row.cleanOrder}</sup>}</span></span>
         <span className="ths-ops-card-field"><span className="ths-ops-card-label">Weekly blankets</span><span className="ths-ops-card-value">{blanketStatus[row.roomId]?'Confirmed · '+new Date(blanketStatus[row.roomId].changedAt).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/Detroit'})+(blanketStatus[row.roomId].changedByName?' · '+blanketStatus[row.roomId].changedByName:''):blanketError?'Unavailable':!blanketWeekStart?'…':blanketEligible.includes(row.roomId)?'Not confirmed':'Not due'}</span></span>
        </span>
