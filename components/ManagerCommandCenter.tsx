@@ -1,12 +1,13 @@
+import LateCheckoutBadge from '@/components/LateCheckoutBadge'
 import Link from 'next/link'
 import CopyHandoffButton from '@/components/CopyHandoffButton'
 import {roomCheckStage} from '@/lib/room-check-queue'
 import { AlertTriangle, ArrowUpRight, BedDouble, CalendarClock, ClipboardCheck, ClipboardList, Clock3, ShieldCheck, Sparkles, Users, Wrench } from 'lucide-react'
 
-type Room={roomId:string;roomName:string;reservationStatus:string;serviceType:string;assignedTo:string;complete:boolean;stripHold:string;roomCondition:string;inspected:boolean;fohCheckInitials:string;haCheckInitials:string;checkIssueOpen:boolean;notes:string;completedAt?:string;inspectedAt?:string;fohSignedAt?:string;haSignedAt?:string;housekeeperAttestedAt?:string}
+type Room={lateCheckout?:boolean;roomId:string;roomName:string;reservationStatus:string;serviceType:string;assignedTo:string;complete:boolean;stripHold:string;roomCondition:string;inspected:boolean;fohCheckInitials:string;haCheckInitials:string;checkIssueOpen:boolean;notes:string;completedAt?:string;inspectedAt?:string;fohSignedAt?:string;haSignedAt?:string;housekeeperAttestedAt?:string}
 type Work={id:string;location:string;title:string;priority:string;status:string}
 type Shift={id:string;name:string;roleLabel:string;shiftStart:string;shiftEnd:string}
-type NextRoom={roomId:string;roomName:string;reservationStatus:string;serviceType:string;roomCondition:string;stripHold:string;assignedTo:string}
+type NextRoom={lateCheckout?:boolean;roomId:string;roomName:string;reservationStatus:string;serviceType:string;roomCondition:string;stripHold:string;assignedTo:string}
 type Props={today:string;tomorrow:string;rooms:Room[];tomorrowRooms:NextRoom[];maintenance:Work[];staff:Shift[];tomorrowStaff:Shift[];showHousekeeping:boolean;showMaintenance:boolean;showStaff:boolean;handoffNotes:{department:string;note:string}[]}
 const assigned=(s:string)=>String(s||'').split(',').map(x=>x.trim()).filter(Boolean)
 const hold=(r:{reservationStatus:string;stripHold:string})=>r.reservationStatus==='Blocked'||String(r.stripHold).toLowerCase().includes('hold')
@@ -43,6 +44,10 @@ export default function ManagerCommandCenter({today,tomorrow,rooms,tomorrowRooms
       <div><span className="ops-command-eyebrow"><Sparkles size={14}/> MANAGEMENT WORKSPACE</span><h2>Operations command</h2><p>Decisions first. Details when you need them.</p></div>
       <div className="ops-command-live"><span className="daily-live-dot"/> {outstanding?'Attention needed':'On track'} · {today}</div>
     </div>
+    {showHousekeeping&&[rooms,tomorrowRooms].map((list,i)=>{
+      const late=list.filter(room=>room.lateCheckout)
+      return late.length>0?<div key={i}><strong>{i?'Tomorrow':'Today'} · {late.map(room=>room.roomName).join(', ')}</strong><LateCheckoutBadge/></div>:null
+    })}
     <div className="ops-command-kpis">
       <a href="#ops-command-attention" className="ops-command-kpi"><span>Needs attention</span><strong>{outstanding}</strong><small>{groups.length} categories</small></a>
       <Link href="/housekeeping" className="ops-command-kpi"><span>Arrivals ready</span><strong>{arrivals.filter(ready).length}<em> / {arrivals.length}</em></strong><small>{arrivalIssues.length} require review</small></Link>

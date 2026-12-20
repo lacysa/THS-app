@@ -1,11 +1,12 @@
 'use client'
 
+import LateCheckoutBadge from '@/components/LateCheckoutBadge'
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import {AlertTriangle,Check,ChevronDown,ChevronLeft,ChevronRight,ClipboardCheck,RefreshCw,ShieldCheck,X} from 'lucide-react'
 import {roomCheckStage} from '@/lib/room-check-queue'
 
 type Correction={id:string;type:string;note:string;at:string}
-type InspectionRoom={
+type InspectionRoom={lateCheckout?:boolean;
   roomId:string
   roomName:string
   sortOrder:number
@@ -204,7 +205,7 @@ export default function HousekeepingInspectionMode({date,onDateChange,initialRoo
        <div className="hki-room-top">
          <div>
            <span className="hki-room-eyebrow">{isPendingFocus?'WAITING FOR HOUSEKEEPING':filter==='queue'?(isRecheck(current)?'REINSPECTION':'READY FOR INSPECTION'):filter==='corrections'?'AWAITING HOUSEKEEPING':'INSPECTION COMPLETE'}</span>
-           <h2>{current.roomName}</h2>
+           <h2>{current.roomName}{current.lateCheckout&&<LateCheckoutBadge/>}</h2>
          </div>
          <span className={'hki-type'+(isRecheck(current)?' recheck':'')}>{taskName(current)}</span>
        </div>
@@ -242,7 +243,7 @@ export default function HousekeepingInspectionMode({date,onDateChange,initialRoo
     {shown.length>1&&!isPendingFocus&&<div className="hki-nav">
       <button type="button" disabled={currentIndex<=0||saving} onClick={()=>setSelectedId(shown[currentIndex-1].roomId)}><ChevronLeft size={16}/>Previous</button>
       <label><span>Jump to room</span><select aria-label="Choose inspection room" value={current?.roomId||''} onChange={e=>setSelectedId(e.target.value)} disabled={saving}>
-        {shown.map((room)=><option key={room.roomId} value={room.roomId}>{room.roomName}{isRecheck(room)?' · Recheck':''}</option>)}
+        {shown.map((room)=><option key={room.roomId} value={room.roomId}>{room.roomName}{room.lateCheckout?' · Late checkout 12 PM':''}{isRecheck(room)?' · Recheck':''}</option>)}
       </select></label>
       <button type="button" disabled={currentIndex>=shown.length-1||saving} onClick={()=>setSelectedId(shown[currentIndex+1].roomId)}>Next<ChevronRight size={16}/></button>
     </div>}

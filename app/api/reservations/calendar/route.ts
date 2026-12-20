@@ -1,3 +1,4 @@
+import {loadLateCheckouts} from '@/lib/late-checkout'
 import {hideGuestNames} from '@/lib/room-guest-privacy'
 import {NextRequest,NextResponse} from 'next/server'
 import {canUseModule} from '@/lib/access'
@@ -19,7 +20,8 @@ export async function GET(req:NextRequest){
   if(!/^20\d{2}-\d{2}-\d{2}$/.test(start)||Number.isNaN(Date.parse(start+'T12:00:00Z')))return NextResponse.json({error:'Invalid start date'},{status:400})
   const end=addDay(start,6)
   const admin=createSupabaseAdmin()
-  const [roomsRes,linksRes,housekeepingRes,historyRes,flaggedRes,dayAnnotationsRes]=await Promise.all([
+  const [isLate,roomsRes,linksRes,housekeepingRes,historyRes,flaggedRes,dayAnnotationsRes]=await Promise.all([
+    loadLateCheckouts(admin,start,end),
     admin.from('rooms').select('id,name,sort_order').eq('active',true).order('sort_order'),
     admin.from('reservation_daily_links').select('service_date,room_id,reservation_status,primary_reservation_id,arriving_reservation_id,stay_reservation_id,departing_reservation_id').gte('service_date',start).lte('service_date',end),
     admin.from('housekeeping_daily_rooms').select('service_date,room_id,reservation_status,strip_hold,room_condition,next_shift_condition,late_arrival,notes,updated_by,service_type,complete,inspected,assigned_to').gte('service_date',start).lte('service_date',end),
@@ -70,7 +72,7 @@ export async function GET(req:NextRequest){
       const direct=conditionForDay(recorded||{})
       if(direct)lastByRoom.set(roomId,String(recorded?.next_shift_condition||direct).trim())
       statusByDate.set(day+'|'+roomId,{
-        date:day,roomId,condition:(day===today||day===tomorrow)?(direct||lastByRoom.get(roomId)||''):'',
+        lateCheckout:isLate(roomId,day),date:day,roomId,condition:(day===today||day===tomorrow)?(direct||lastByRoom.get(roomId)||''):'',
         status:String(recorded?.reservation_status||''),
         blocked:String(recorded?.strip_hold||'').toLowerCase().includes('hold')||direct.toLowerCase()==='blocked',
         inherited:!direct

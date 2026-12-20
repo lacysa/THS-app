@@ -1,4 +1,5 @@
 'use client'
+import LateCheckoutBadge from '@/components/LateCheckoutBadge'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {AlertTriangle,Ban,BedDouble,Check,ChevronDown,ChevronRight,Clock3,DoorOpen,RefreshCw,Pencil,Save,Wallet,X} from 'lucide-react'
 import OpsActivityLog from '@/components/OpsActivityLog'
@@ -314,7 +315,7 @@ export default function OpsRoomHub({roomId,date,reservationId,onClose,onUpdate,i
  return <div className="ops-hub-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}>
   <section className="ops-hub-sheet ops-hub-compact" role="dialog" aria-modal="true" aria-label="Room operations hub">
    <header className="ops-hub-head">
-    <div><small>Ops · {dateLabel(date)}</small><h2>{data?.room.name||'Room operations'}</h2><span>{data?.occupancyOnly?'Room & tasks':data?.stay?.guest_name||'No reservation'}{data?.stay?.reservation_number?' · #'+data.stay.reservation_number:''}</span></div>
+    <div><small>Ops · {dateLabel(date)}</small><h2>{data?.room.name||'Room operations'}{data?.serviceDetails?.late_checkout&&<LateCheckoutBadge/>}</h2><span>{data?.occupancyOnly?'Room & tasks':data?.stay?.guest_name||'No reservation'}{data?.stay?.reservation_number?' · #'+data.stay.reservation_number:''}</span></div>
     <button type="button" aria-label="Close room operations" onClick={onClose}><X size={20}/></button>
    </header>
    <div className="ops-hub-content">
@@ -573,7 +574,7 @@ export default function OpsRoomHub({roomId,date,reservationId,onClose,onUpdate,i
        </label>
        {canManage&&daily&&<button type="button" className="ops-hub-secondary" disabled={busy||times.expectedArrivalTime===(data.serviceDetails?.expected_arrival_time?.slice(0,5)||'')} onClick={()=>void saveTiming()} style={{padding:'7px 11px'}}><Save size={14}/> Save</button>}
        <button type="button" disabled={!canManage||!daily||busy} onClick={()=>void toggleLateCheckout()} aria-pressed={Boolean(data.serviceDetails?.late_checkout)} className={'ops-hub-secondary'+(data.serviceDetails?.late_checkout?' selected':'')} style={{padding:'7px 11px',borderColor:data.serviceDetails?.late_checkout?'#71afa0':undefined,background:data.serviceDetails?.late_checkout?'#e4f5ee':undefined}}>
-        {data.serviceDetails?.late_checkout&&<Check size={14}/>} Late checkout
+        {data.serviceDetails?.late_checkout&&<Check size={14}/>} Late checkout · 12 PM
        </button>
       </div>
       {!daily&&<p className="ops-hub-muted">No operational record exists for this date. Management controls become available once the room day is scheduled.</p>}

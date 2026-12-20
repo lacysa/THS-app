@@ -1,4 +1,5 @@
 'use client'
+import LateCheckoutBadge from '@/components/LateCheckoutBadge'
 import {parseArrivalClock,arrivalNoteTime} from '@/lib/room-guest-privacy'
 import {useEffect,useMemo,useState,useTransition} from 'react'
 import {useRouter} from 'next/navigation'
@@ -355,7 +356,7 @@ export default function RoomOperationsWorkspace({serviceDate,todayDate,rows,canM
 
       return <tr data-room-outline={outlineRoom(row)} key={row.roomId} tabIndex={0} role="button" aria-label={`Open ${row.roomName} room interactions`} onClick={open} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open()}}} style={{borderBottom:'1px solid #e7edf0',cursor:'pointer'}}>
        <th scope="row" style={{padding:'12px 14px',whiteSpace:'nowrap'}}><span className="ths-ops-room-name-with-out">{row.roomName}{roomOutLabel(row)&&<sup className="ths-ops-out-sup" title="Room marked OUT; tip collection initials shown if available" aria-label={'Room marked '+roomOutLabel(row)}>{roomOutLabel(row)}</sup>}</span></th>
-       <td style={{padding:'12px 14px',whiteSpace:'nowrap'}}>{occupancyOnly?type:arrivalServiceLabel(type,row,guest)}{String(row.serviceType||'').toUpperCase()==='RF'?' · RF':''}</td>
+       <td style={{padding:'12px 14px',whiteSpace:'nowrap'}}>{occupancyOnly?type:arrivalServiceLabel(type,row,guest)}{row.lateCheckout&&<LateCheckoutBadge compact={type==="Checkout"}/>}{String(row.serviceType||'').toUpperCase()==='RF'?' · RF':''}</td>
        <td style={{padding:'12px 14px'}}>{occupancyOnly?housekeepingGuest(type,row,guest,condition):guest?.guest_name||'—'}</td>
        <td style={{padding:'12px 14px',whiteSpace:'nowrap',cursor:'pointer'}} tabIndex={0} role="button" aria-label={'View room cleaned history for '+row.roomName} title="View room cleaned history" onClick={event=>{event.stopPropagation();setSelected({roomId:row.roomId,reservationId:guest?.id||undefined,view:'log',action:'clean_completed'})}} onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();setSelected({roomId:row.roomId,reservationId:guest?.id||undefined,view:'log',action:'clean_completed'})}}}>{row.assignedTo?.trim()||'—'}{row.assignedTo?.trim()&&row.cleanOrder!=null&&<sup style={{marginLeft:1,fontWeight:700}}>{row.cleanOrder}</sup>}</td>
        <td style={{padding:'12px 14px'}}><button type="button" className={`ths-ops-condition ths-ops-pill-action ${conditionTone(condition)}`} onClick={history("condition_changed")} title="View room condition history">{condition}</button></td>
@@ -395,7 +396,7 @@ export default function RoomOperationsWorkspace({serviceDate,todayDate,rows,canM
      return <button data-room-outline={outlineRoom(row)} className={`ths-ops-room-row ths-ops-room-card tone-${tone}`} type="button" key={row.roomId} onClick={()=>setSelected({roomId:row.roomId,reservationId:guest?.id||undefined,view:!occupancyOnly&&guest?'guest':'room'})}>
       <span className="ths-ops-room-info">
        <span className="ths-ops-card-top">
-        <span className="ths-ops-room-name">{row.roomName}{roomOutLabel(row)&&<sup className="ths-ops-out-sup" title="Room marked OUT; initials if recorded" aria-label={'Room marked '+roomOutLabel(row)}>{roomOutLabel(row)}</sup>}<span className="ths-ops-activity">{arrivalServiceLabel(type,row,guest)}{service==='RF'?' · RF':''}</span></span>
+        <span className="ths-ops-room-name">{row.roomName}{roomOutLabel(row)&&<sup className="ths-ops-out-sup" title="Room marked OUT; initials if recorded" aria-label={'Room marked '+roomOutLabel(row)}>{roomOutLabel(row)}</sup>}<span className="ths-ops-activity">{arrivalServiceLabel(type,row,guest)}{row.lateCheckout&&<LateCheckoutBadge/>}{service==='RF'?' · RF':''}</span></span>
         <span className="ths-ops-card-condition"><span className={`ths-ops-condition ${tone}`}>{condition}</span><ChevronRight size={18} aria-hidden="true"/></span>
        </span>
        <span className="ths-ops-card-summary">

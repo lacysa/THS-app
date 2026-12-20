@@ -1,3 +1,4 @@
+import {loadLateCheckouts} from '@/lib/late-checkout'
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseAdmin } from '@/lib/supabase/admin'
 import { canUseModule } from '@/lib/access'
@@ -45,7 +46,7 @@ export async function GET(req: NextRequest) {
     const carriedConditions = await previousVacantConditions(admin, date as string, conditionRows)
     const dailyByRoom = new Map((dailyResult.data || []).map((row: any) => [String(row.room_id), row]))
     const linkedByRoom = new Map((linksResult.data || []).map((row: any) => [String(row.room_id), row]))
-    const tubStates = await loadTubTaskStates(admin,date as string)
+    const [tubStates,isLate] = await Promise.all([loadTubTaskStates(admin,date as string),loadLateCheckouts(admin,date as string)])
     const rooms = (roomsResult.data || []).map((room: any) => {
       const daily: any = dailyByRoom.get(String(room.id)) || {}
       const link: any = linkedByRoom.get(String(room.id)) || {}
@@ -57,7 +58,7 @@ export async function GET(req: NextRequest) {
       const assignedTo = String(daily.assigned_to || '').trim()
       return {
         roomId: String(room.id),
-        roomName: String(room.name || ''),
+        lateCheckout:isLate(String(room.id)), roomName: String(room.name || ''),
         sortOrder: Number(room.sort_order ?? 999),
         activity, serviceType, condition,
         assignedTo,
@@ -69,7 +70,7 @@ export async function GET(req: NextRequest) {
         hasDailyRecord: dailyByRoom.has(String(room.id))
       }
     })
-    const tubTasks=(roomsResult.data||[]).filter((room:any)=>tubStates.get(String(room.id))?.due).map((room:any)=>({roomId:String(room.id),roomName:String(room.name||''),assignedTo:String(tubStates.get(String(room.id))?.assignedTo||''),due:true}))
+    const tubTasks=(roomsResult.data||[]).filter((room:any)=>tubStates.get(String(room.id))?.due).map((room:any)=>({roomId:String(room.id),lateCheckout:isLate(String(room.id)),roomName:String(room.name||''),assignedTo:String(tubStates.get(String(room.id))?.assignedTo||''),due:true}))
     return NextResponse.json({
       date, rooms, staff, tubTasks,
       staffing: {

@@ -24,8 +24,9 @@ export async function GET(req:NextRequest){
  let tubStates:Awaited<ReturnType<typeof loadTubTaskStates>>
  try{tubStates=await loadTubTaskStates(admin,date)}catch{return NextResponse.json({error:'Could not refresh tub service tasks'},{status:500})}
  // Match the arrival times saved from the Room Ops popup without changing the reservation data.
- const arrivalTimesResult=await admin.from('room_ops_details').select('room_id,actual_arrival_time,expected_arrival_time').eq('service_date',date)
+ const arrivalTimesResult=await admin.from('room_ops_details').select('room_id,late_checkout,actual_arrival_time,expected_arrival_time').eq('service_date',date)
  if(arrivalTimesResult.error)return NextResponse.json({error:'Could not load expected arrival times'},{status:500})
+ const lateRooms=new Set((arrivalTimesResult.data||[]).filter(r=>r.late_checkout).map(r=>String(r.room_id)))
  const arrived=new Set((arrivalTimesResult.data||[]).filter(r=>r.actual_arrival_time).map(r=>String(r.room_id)))
  const expectedTimes=new Map<string,string>((arrivalTimesResult.data||[]).map((item:any)=>[String(item.room_id),String(item.expected_arrival_time||'')]))
   // Refresh the linked reservations as well as the daily housekeeping values.
@@ -52,7 +53,7 @@ export async function GET(req:NextRequest){
  return NextResponse.json({rooms:(result.data||[]).map((r:any)=>hidden&&nameOnlyRoom(r,linksByRoom.get(r.room_id),staffName,tubStates.get(String(r.room_id))?.assignedTo)?{roomId:String(r.room_id),nameOnly:true,departureLabel:departure(r,linksByRoom.get(r.room_id)),turnover:/^out\/in$/i.test(String(r.reservation_status||linksByRoom.get(r.room_id))),arriving:arrivalByRoom.get(r.room_id)||null,expectedArrivalTime:expectedTimes.get(String(r.room_id))||'',hasArrived:arrived.has(String(r.room_id)),roomNotes:String(r.notes||''),assignedTo:roomStaff(r.assigned_to,tubStates.get(String(r.room_id))?.assignedTo)}:({
   nameOnly:false,departureLabel:departure(r,linksByRoom.get(r.room_id)),hasArrived:hidden&&arrived.has(String(r.room_id)),
   roomId:String(r.room_id),expectedArrivalTime:expectedTimes.get(String(r.room_id))||'',assignedTo:String(r.assigned_to||''),cleanOrder:r.clean_order==null?null:Number(r.clean_order),roomNotes:String(r.notes||''),breakfastTag:Boolean(r.breakfast_tag),operationalStatus:hidden?housekeepingActivity(r,linksByRoom.get(r.room_id)):String(r.reservation_status||''),
-  stripHold:String(r.strip_hold||''),lateArrival:Boolean(r.late_arrival),serviceType:String(r.service_type||''),
+  stripHold:String(r.strip_hold||''),lateCheckout:lateRooms.has(String(r.room_id)),lateArrival:Boolean(r.late_arrival),serviceType:String(r.service_type||''),
   roomCondition:(isStayoverRoom({reservationStatus:r.reservation_status})||isCheckoutAwaitingOut({reservationStatus:r.reservation_status,serviceType:r.service_type,complete:r.complete,inspected:r.inspected,checkIssueOpen:r.check_issue_open,roomCondition:r.room_condition}))&&!String(r.strip_hold||'').toLowerCase().includes('hold')?'Occupied':conditionForDay(r,carryConditions.get(String(r.room_id))||''),complete:Boolean(r.complete),
   inspected:Boolean(r.inspected),housekeeperAttested:Boolean(r.housekeeper_attested_by),
   haChecked:Boolean(r.ha_signed_by),fohChecked:Boolean(r.foh_signed_by),

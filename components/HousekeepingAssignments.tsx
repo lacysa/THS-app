@@ -1,18 +1,19 @@
 'use client'
 
+import LateCheckoutBadge from '@/components/LateCheckoutBadge'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarDays, CheckCircle2, ClipboardList, RefreshCw, Search, UsersRound } from 'lucide-react'
 import StaffAssignmentSelect from '@/components/StaffAssignmentSelect'
 import type { AssignmentStaff } from '@/lib/assignment-staff'
 
 type Staff = AssignmentStaff
-type Room = {
+type Room = {lateCheckout?:boolean;
   roomId: string; roomName: string; sortOrder: number; activity: string; serviceType: string
   condition: string; assignedTo: string; cleanOrder: number | null; complete: boolean
   checkIssueOpen: boolean; task: 'none' | 'blocked' | 'full' | 'refresh' | 'tub'
   needsAssignment: boolean; hasDailyRecord: boolean
 }
-type TubTask = {roomId:string;roomName:string;assignedTo:string;due:boolean}
+type TubTask = {lateCheckout?:boolean;roomId:string;roomName:string;assignedTo:string;due:boolean}
 type AssignmentData = {
   date: string; rooms: Room[]; staff: Staff[]; tubTasks:TubTask[]
   staffing: { scheduledOnSite: number; hasSchedule: boolean }
@@ -255,7 +256,7 @@ export default function HousekeepingAssignments({initialDate,selectedDate,onDate
   function roomCard(room: Room) {
     return <div className={'hka-room ' + (room.needsAssignment ? 'needs-assignment' : '')} key={room.roomId}>
       <div className="hka-room-info">
-        <strong>{room.roomName}</strong>
+        <strong>{room.roomName}{room.lateCheckout&&<LateCheckoutBadge/>}</strong>
         <span>{taskLabel(room)}{room.complete ? ' · Complete' : ''}</span>
         {room.checkIssueOpen && <em>Correction required</em>}
         {!room.hasDailyRecord && <em>Daily room record missing; initialize via Room Operations</em>}
@@ -288,10 +289,10 @@ export default function HousekeepingAssignments({initialDate,selectedDate,onDate
       </div>
       <div className="hka-person-rooms">
         {theirs.length||tubs.length ? <>{theirs.map(room => <div className="hka-person-room" key={room.roomId}>
-          <div><strong>{room.roomName}</strong><small>{taskLabel(room)}{room.complete ? ' · Complete' : ''}</small></div>
+          <div><strong>{room.roomName}{room.lateCheckout&&<LateCheckoutBadge/>}</strong><small>{taskLabel(room)}{room.complete ? ' · Complete' : ''}</small></div>
           <button type="button" disabled={Boolean(data?.readOnly) || Boolean(busyRoom)} onClick={() => { if (names(room.assignedTo).length > 1 && !window.confirm('This room has multiple assigned people. Clear all assignments for ' + room.roomName + '?')) return; void saveAssignment(room, '') }} aria-label={'Clear assignment for ' + room.roomName}>{names(room.assignedTo).length > 1 ? 'Clear all' : 'Unassign'}</button>
         </div>)}{tubs.map(task=><div className="hka-person-room" key={'tub-'+task.roomId}>
-          <div><strong>{task.roomName}</strong><small>Tub clean only</small></div>
+          <div><strong>{task.roomName}{task.lateCheckout&&<LateCheckoutBadge/>}</strong><small>Tub clean only</small></div>
           <button type="button" disabled={Boolean(data?.readOnly)||Boolean(tubBusy)} onClick={()=>void assignTub(task,'')}>Unassign tub</button>
         </div>)}</> : <p className="hka-empty-line">No rooms assigned yet.</p>}
       </div>
@@ -302,7 +303,7 @@ export default function HousekeepingAssignments({initialDate,selectedDate,onDate
           if (room) void saveAssignment(room, person.name)
         }}>
           <option value="">Choose unassigned room…</option>
-          {available.map(room => <option key={room.roomId} value={room.roomId}>{room.roomName} · {taskLabel(room)}</option>)}
+          {available.map(room => <option key={room.roomId} value={room.roomId}>{room.roomName}{room.lateCheckout?' · Late checkout 12 PM':''} · {taskLabel(room)}</option>)}
         </select>
       </label>}
     </section>
@@ -374,7 +375,7 @@ export default function HousekeepingAssignments({initialDate,selectedDate,onDate
         <summary className="rooms-stayover-heading"><div><strong>Stayovers & refresh coverage</strong><span>Occupied rooms without a refresh request</span></div><span>{stayovers.length} stayovers</span></summary>
         <div className="rooms-stayover-grid">
           {stayovers.length===0?<p className="hka-empty-line">No unrequested stayovers for this date.</p>:stayovers.map(room=><div className="rooms-stayover-item" key={room.roomId}>
-            <div><strong>{room.roomName}</strong><small>Occupied · no refresh requested</small></div>
+            <div><strong>{room.roomName}{room.lateCheckout&&<LateCheckoutBadge/>}</strong><small>Occupied · no refresh requested</small></div>
             <label>Assigned coverage
               <select aria-label={'Coverage for '+room.roomName} disabled={data?.readOnly||Boolean(coverageBusy)} value={room.assignedTo.split(',')[0]?.trim()||''} onChange={e=>void updateStayover(room,{assignedTo:e.target.value})}>
                 <option value="">Unassigned</option>
@@ -395,7 +396,7 @@ export default function HousekeepingAssignments({initialDate,selectedDate,onDate
       {(data?.tubTasks||[]).length===0?<p className="hka-empty-line">No tub-only work is due for this date.</p>:
        <div className="hka-person-rooms">{(data?.tubTasks||[]).map(task=>
         <div className="hka-person-room" key={task.roomId} style={{gap:12,flexWrap:'wrap'}}>
-          <div style={{flex:'1 1 170px'}}><strong>{task.roomName} · Tub only</strong><small>{task.assignedTo?'Assigned to '+task.assignedTo:'Needs tub-only assignment'}</small></div>
+          <div style={{flex:'1 1 170px'}}><strong>{task.roomName}{task.lateCheckout&&<LateCheckoutBadge/>} · Tub only</strong><small>{task.assignedTo?'Assigned to '+task.assignedTo:'Needs tub-only assignment'}</small></div>
           <StaffAssignmentSelect staff={staff} tubOnly label={'Assign tub-only cleaning for '+task.roomName} value={task.assignedTo} disabled={data?.readOnly||Boolean(tubBusy)} onChange={name=>void assignTub(task,name)} style={{maxWidth:220}}/><button type="button" disabled={data?.readOnly||Boolean(tubBusy)} onClick={()=>void cancelTub(task)} style={{border:'1px solid #d6bdc0',borderRadius:9,padding:'8px 12px',background:'#fff',color:'#8c444c',fontWeight:700}}>Remove task</button>
         </div>)}</div>}
     </section>
@@ -407,7 +408,7 @@ export default function HousekeepingAssignments({initialDate,selectedDate,onDate
       {!data?.readOnly && <div className="hka-deep-form">
         <label>Room
           <select aria-label="Deep clean room" value={deepRoom} onChange={e=>setDeepRoom(e.target.value)}>
-            <option value="">Select room…</option>{rooms.filter(room=>!deepCleans.some(task=>task.room_id===room.roomId)).map(room=><option key={room.roomId} value={room.roomId}>{room.roomName}</option>)}
+            <option value="">Select room…</option>{rooms.filter(room=>!deepCleans.some(task=>task.room_id===room.roomId)).map(room=><option key={room.roomId} value={room.roomId}>{room.roomName}{room.lateCheckout?' · Late checkout 12 PM':''}</option>)}
           </select>
         </label>
         <label>Housekeeper
@@ -420,7 +421,7 @@ export default function HousekeepingAssignments({initialDate,selectedDate,onDate
       </div>}
       {deepCleans.length===0 ? <p className="hka-empty-line">No deep cleans scheduled for this date.</p> : <div className="hka-person-rooms">
         {deepCleans.map(task=>{const room=rooms.find(item=>item.roomId===task.room_id);return <div className="hka-person-room" key={task.room_id} style={{gap:12,flexWrap:'wrap'}}>
-          <div style={{flex:'1 1 170px'}}><strong>{room?.roomName||'Room'} · Deep clean</strong><small>{task.completed_at?'Completed':task.assigned_to||'Unassigned'}{task.instructions?' · '+task.instructions:''}</small></div>
+          <div style={{flex:'1 1 170px'}}><strong>{room?.roomName||'Room'} · Deep clean</strong>{room?.lateCheckout&&<LateCheckoutBadge/>}<small>{task.completed_at?'Completed':task.assigned_to||'Unassigned'}{task.instructions?' · '+task.instructions:''}</small></div>
           {!data?.readOnly&&!task.completed_at&&<StaffAssignmentSelect staff={staff} housekeepingOnly style={{maxWidth:180}} label={'Assign deep clean '+(room?.roomName||'room')} value={task.assigned_to} disabled={deepBusy} onChange={name=>void deepAction('save',task.room_id,{assignedTo:name,instructions:task.instructions})}/>}
           {!data?.readOnly&&<button type="button" disabled={deepBusy} onClick={()=>void deepAction('complete',task.room_id,{completed:!!task.completed_at?false:true})}>{task.completed_at?'Reopen':'Mark complete'}</button>}
           {!data?.readOnly&&!task.completed_at&&<button type="button" disabled={deepBusy} onClick={()=>{if(window.confirm('Remove this deep clean?'))void deepAction('remove',task.room_id)}}>Remove</button>}

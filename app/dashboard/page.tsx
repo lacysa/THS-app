@@ -1,3 +1,4 @@
+import {loadLateCheckouts} from '@/lib/late-checkout'
 import {hideGuestNames,visibleStay} from '@/lib/room-guest-privacy'
 import { redirect } from 'next/navigation'
 import StaffShell from '@/components/StaffShell'
@@ -153,10 +154,11 @@ export default async function DashboardPage() {
     }))
     .sort((a:any,b:any)=>a.shiftStart.localeCompare(b.shiftStart) || a.name.localeCompare(b.name))
 
+  const isLate = await loadLateCheckouts(admin,today,tomorrow)
   let housekeeping = (housekeepingRes.data || []).map((row:any)=>({
     id:String(row.id),
     roomId:String(row.room_id || ''),
-    roomName:roomName(row.room_id,roomMap),
+    lateCheckout:isLate(String(row.room_id)),roomName:roomName(row.room_id,roomMap),
     reservationStatus:String(row.reservation_status || ''),
     serviceType:String(row.service_type || ''),
     assignedTo:String(row.assigned_to || ''),
@@ -290,7 +292,7 @@ export default async function DashboardPage() {
       .eq('schedule_date',tomorrow).eq('work_mode','onsite')
   ]) : [{data:[],error:null},{data:[],error:null}]
   const tomorrowRooms=(tomorrowRoomsRes.data||[]).map((r:any)=>({
-    roomId:String(r.room_id||''),roomName:roomName(r.room_id,roomMap),
+    roomId:String(r.room_id||''),lateCheckout:isLate(String(r.room_id),tomorrow),roomName:roomName(r.room_id,roomMap),
     reservationStatus:String(r.reservation_status||''),serviceType:String(r.service_type||''),
     roomCondition:String(r.room_condition||''),stripHold:String(r.strip_hold||''),
     assignedTo:String(r.assigned_to||'')

@@ -1,3 +1,4 @@
+import {loadLateCheckouts} from '@/lib/late-checkout'
 import {hideGuestNames} from '@/lib/room-guest-privacy'
 import {NextRequest,NextResponse} from 'next/server'
 import {canUseModule} from '@/lib/access'
@@ -29,7 +30,8 @@ export async function GET(req:NextRequest){
   if(!validDate(date))return NextResponse.json({error:'Invalid date'},{status:400})
 
   const admin=createSupabaseAdmin()
-  const [roomsResult,linksResult,dailyResult]=await Promise.all([
+  const [isLate,roomsResult,linksResult,dailyResult]=await Promise.all([
+    loadLateCheckouts(admin,date),
     admin.from('rooms').select('id,name,sort_order').eq('active',true).order('sort_order'),
     admin.from('reservation_daily_links').select('room_id,reservation_status,primary_reservation_id,arriving_reservation_id,stay_reservation_id,departing_reservation_id').eq('service_date',date),
     admin.from('housekeeping_daily_rooms').select('room_id,reservation_status,late_arrival,strip_hold,service_type,room_condition,next_shift_condition,complete,inspected,housekeeper_attested_by,ha_signed_by,foh_signed_by,check_issue_open,notes,breakfast_tag,assigned_to,clean_order,updated_by').eq('service_date',date)
@@ -75,7 +77,7 @@ export async function GET(req:NextRequest){
       stripHold:String(now.strip_hold||''),
       roomNotes:String(now.notes||''),
       breakfastTag:Boolean(now.breakfast_tag),
-      lateArrival:Boolean(now.late_arrival),
+      lateCheckout:isLate(roomId),lateArrival:Boolean(now.late_arrival),
       roomCondition:condition,
       nextShiftCondition:String(now.next_shift_condition||''),
       complete:Boolean(now.complete),

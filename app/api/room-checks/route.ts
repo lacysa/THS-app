@@ -1,3 +1,4 @@
+import {loadLateCheckouts} from '@/lib/late-checkout'
 import { NextRequest,NextResponse } from 'next/server'
 import { createSupabaseAdmin } from '@/lib/supabase/admin'
 import { getStaffAccess } from '@/lib/access'
@@ -48,7 +49,8 @@ export async function GET(req:NextRequest){
   if(!validDate(date))return NextResponse.json({error:'Invalid date'},{status:400})
 
   const admin=createSupabaseAdmin()
-  const [{data:rooms,error:rErr},{data:daily,error:dErr},{data:items,error:iErr},{data:results,error:resErr},{data:people,error:pErr},{data:quality,error:qErr},{data:corrections,error:cErr}]=await Promise.all([
+  const [isLate,{data:rooms,error:rErr},{data:daily,error:dErr},{data:items,error:iErr},{data:results,error:resErr},{data:people,error:pErr},{data:quality,error:qErr},{data:corrections,error:cErr}]=await Promise.all([
+    loadLateCheckouts(admin,String(date)),
     admin.from('rooms').select('id,name,sort_order').eq('active',true).order('sort_order'),
     admin.from('housekeeping_daily_rooms').select('*').eq('service_date',date),
     admin.from('room_check_items').select('*').eq('active',true).order('sort_order'),
@@ -90,7 +92,7 @@ export async function GET(req:NextRequest){
         Boolean(r.check_issue_open)
       return {
         roomId:String(r.room_id),
-        roomName:roomMap.get(String(r.room_id))?.name||'Room',
+        lateCheckout:isLate(String(r.room_id)),roomName:roomMap.get(String(r.room_id))?.name||'Room',
         sortOrder:roomMap.get(String(r.room_id))?.sort_order??999,
         reservationStatus:r.reservation_status||'',
         serviceType:r.service_type||'',

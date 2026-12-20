@@ -1,3 +1,4 @@
+import LateCheckoutBadge from '@/components/LateCheckoutBadge'
 import type React from 'react'
 import Link from 'next/link'
 import { derivedLiveCondition, roomNextAction, roomWorkflowLabel } from '@/lib/room-state'
@@ -27,7 +28,7 @@ type BreakfastRow = {
   note?:string
 }
 
-type HousekeepingRow = {
+type HousekeepingRow = {lateCheckout?:boolean;
   id:string
   roomId:string
   roomName:string
@@ -156,7 +157,7 @@ function RoomSummary({row}:{row:HousekeepingRow}) {
     <details className={`daily-room-card ${statusClass(row.reservationStatus)}`}>
       <summary>
         <div className="daily-room-summary-name">
-          <strong>{row.roomName}</strong>
+          <strong>{row.roomName}{row.lateCheckout&&<LateCheckoutBadge/>}</strong>
         </div>
         <div className="daily-room-pills">
           {row.reservationStatus && <span className={`daily-chip ${statusClass(row.reservationStatus)}`}>{row.reservationStatus}</span>}
@@ -521,7 +522,7 @@ export default function DailyDashboard({
             {arrivals.map(row=>(
               <Link href={`/housekeeping#room-${encodeURIComponent(row.roomId)}`} className="daily-arrival-row" key={row.id}>
                 <div>
-                  <strong>{row.roomName}</strong>
+                  <strong>{row.roomName}{row.lateCheckout&&<LateCheckoutBadge/>}</strong>
                   <div className="daily-room-pills">
                     <span className={`daily-chip ${arrivalProgressed(row)?'done':'warning'}`}>{derivedLiveCondition({reservationStatus:row.reservationStatus,serviceType:row.serviceType,stripHold:row.stripHold,complete:row.complete,inspected:row.inspected,housekeeperAttested:row.housekeeperAttested,checkIssueOpen:row.checkIssueOpen,haSignedBy:row.haCheckInitials||null,fohSignedBy:row.fohCheckInitials||null,roomCondition:row.roomCondition}) || 'Not ready'}</span>
                     {splitStaff(row.assignedTo).map(name=><span className="daily-chip staff" style={staffStyle(name)} key={name}>{name}</span>)}
