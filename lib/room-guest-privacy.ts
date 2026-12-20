@@ -42,12 +42,23 @@ export function visibleStay(stay:any,hidden:boolean){
   checkInTimeManuallyEdited:Boolean(edited||noteTime),guest_name:null}
 }
 
+export function housekeepingActivity(row:any,linkStatus:unknown){
+ const status=String(row?.reservation_status||'').trim()
+ const linked=String(linkStatus||'').trim()
+ if([status,linked,row?.room_condition].some(v=>/^blocked$/i.test(String(v||'').trim()))||/hold/i.test(row?.strip_hold||''))return 'Blocked'
+ if(/^out\/in$/i.test(linked)||/^out\/in$/i.test(status))return 'Out/In'
+ if(/^checkout$/i.test(status))return 'Checkout'
+ if(!status||/^(vacant|dirty)$/i.test(status)){
+  if(/^checkout$/i.test(linked)||/^OUT\b/i.test(row?.service_type||''))return 'Checkout'
+ }
+ return status||linked||'Vacant'
+}
+
 export function nameOnlyRoom(row:any,linkStatus:unknown,staff:string,tubOwner:unknown){
  const name=staff.trim().toLowerCase()
  if(name&&[row?.assigned_to,tubOwner].some(value=>String(value||'').split(',').some(n=>n.trim().toLowerCase()===name)))return false
- const status=String(row?.reservation_status||linkStatus||'vacant').trim().toLowerCase()
- if(['checkout','out/in'].includes(status))return /^OUT\b/i.test(row?.service_type||'')||Boolean(row?.complete&&row?.inspected)
- return !['arrival','stayover'].includes(status)
+ const status=housekeepingActivity(row,linkStatus).toLowerCase()
+ return !['arrival','stayover','checkout','out/in','blocked'].includes(status)
 }
 
 export function roomStaff(room:unknown,tub:unknown){

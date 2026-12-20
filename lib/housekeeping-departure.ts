@@ -1,3 +1,4 @@
+import {housekeepingActivity} from './room-guest-privacy'
 import type {createSupabaseAdmin} from '@/lib/supabase/admin'
 
 export async function departureLabels(admin:ReturnType<typeof createSupabaseAdmin>,date:string,housekeeping:boolean){
@@ -15,7 +16,7 @@ export async function departureLabels(admin:ReturnType<typeof createSupabaseAdmi
   }
  }
  return (row:any,linkedStatus:unknown)=>{
-  if(!housekeeping||String(row?.reservation_status||linkedStatus||'').trim().toLowerCase()!=='checkout'||/^out\/in$/i.test(String(linkedStatus)))return ''
+  if(!housekeeping||housekeepingActivity(row,linkedStatus)!=='Checkout')return ''
   // Inspection clears the OUT tag. An undone OUT on an occupied room must stay hidden.
   if(!/^OUT(?:-[A-Z]{2,4})?$/i.test(String(row.service_type||'').trim())&&
     !(row.complete&&row.inspected&&!row.check_issue_open&&/^(vacant \(clean\)|ready|room ready|ready for guest)$/i.test(row.room_condition||'')))return ''

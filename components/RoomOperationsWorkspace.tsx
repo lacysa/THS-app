@@ -11,7 +11,7 @@ import ReservationCalendar from '@/components/ReservationCalendar'
 import { NON_DESKTOP_WORKSPACE_MEDIA } from '@/lib/layout-breakpoints'
 
 type ReservationRow=Parameters<typeof ReservationsBoard>[0]['rows'][number]
-type Category='all'|'Arrival'|'Stayover'|'Checkout'|'Out/In'|'Vacant'
+type Category='Blocked'|'all'|'Arrival'|'Stayover'|'Checkout'|'Out/In'|'Vacant'
 type CorrectionNote={id:string;kind:'found'|'fixed';note:string;at:string}
 type OpsRow=ReservationRow&{nameOnly?:boolean;hasArrived?:boolean;turnover?:boolean;departureLabel?:string;expectedArrivalTime?:string|null;cleanOrder?:number|null;tubCleanDue?:boolean;tubCleanCompleted?:boolean;tubAssignedTo?:string}
 function reservationType(row:ReservationRow){
@@ -41,6 +41,7 @@ function roomCondition(row:ReservationRow){
   haSignedBy:row.haChecked?'ha':null,
   fohSignedBy:row.fohChecked?'foh':null
  })
+ if((row as OpsRow).departureLabel&&derived==='Vacant (Clean)'&&row.complete&&row.inspected&&!row.checkIssueOpen)return 'Room Ready'
  return derived||'Not recorded'
 }
 function activeGuest(row:ReservationRow,day:string){
@@ -267,7 +268,7 @@ export default function RoomOperationsWorkspace({serviceDate,todayDate,rows,canM
  },[serviceDate])
  const counts=useMemo(()=>{
   const count=(type:Category)=>liveRows.filter(row=>!row.nameOnly&&reservationType(row)===type).length
-  return {all:liveRows.length,Arrival:count('Arrival')+count('Out/In'),Stayover:count('Stayover'),Checkout:count('Checkout'),'Out/In':count('Out/In'),Vacant:count('Vacant')}
+  return {all:liveRows.length,Arrival:count('Arrival')+count('Out/In'),Stayover:count('Stayover'),Checkout:count('Checkout'),'Out/In':count('Out/In'),Blocked:count('Blocked'),Vacant:count('Vacant')}
  },[liveRows])
  const filtered=useMemo(()=>liveRows.filter(row=>{
   if(row.nameOnly)return category==='all'&&!conditionsOnly&&[row.roomName,row.assignedTo||'',row.roomNotes||''].some(v=>v.toLowerCase().includes(query.trim().toLowerCase()))
@@ -316,7 +317,7 @@ export default function RoomOperationsWorkspace({serviceDate,todayDate,rows,canM
     </div>}
    </div>
    {showFilters&&<div id="room-operations-filters" className="ths-ops-stats" aria-label="Filter by daily room activity">
-    {(['Arrival','Stayover','Checkout','Out/In','Vacant'] as const).filter(type=>!occupancyOnly||type!=='Vacant').map(type=><button key={type} type="button" aria-pressed={category===type} onClick={()=>setCategory(category===type?'all':type)}><strong>{counts[type]}</strong><span>{type==='Arrival'?'Arrivals':type==='Stayover'?'Stayovers':type==='Checkout'?'Checkouts':type==='Vacant'?'Vacant':'Out / In'}</span></button>)}
+    {(['Arrival','Stayover','Checkout','Out/In','Vacant','Blocked'] as const).filter(type=>occupancyOnly?type!=='Vacant':type!=='Blocked').map(type=><button key={type} type="button" aria-pressed={category===type} onClick={()=>setCategory(category===type?'all':type)}><strong>{counts[type]}</strong><span>{type==='Arrival'?'Arrivals':type==='Stayover'?'Stayovers':type==='Checkout'?'Checkouts':type==='Blocked'?'Blocked':type==='Vacant'?'Vacant':'Out / In'}</span></button>)}
    </div>}
    <div className="ths-ops-list-heading">
     <strong>Rooms <span>{filtered.length} of {counts.all}</span></strong>

@@ -1,5 +1,5 @@
 import {departureLabels} from '@/lib/housekeeping-departure'
-import {roomStaff,nameOnlyRoom,hideGuestNames,visibleStay} from '@/lib/room-guest-privacy'
+import {housekeepingActivity,roomStaff,nameOnlyRoom,hideGuestNames,visibleStay} from '@/lib/room-guest-privacy'
 import { redirect } from 'next/navigation'
 import StaffShell from '@/components/StaffShell'
 import RoomOperationsWorkspace from '@/components/RoomOperationsWorkspace'
@@ -79,7 +79,7 @@ export default async function ReservationsPage({searchParams}:{searchParams:Prom
       staying:link.stay_reservation_id?stayById.get(String(link.stay_reservation_id))||null:null,
       departing:link.departing_reservation_id?stayById.get(String(link.departing_reservation_id))||null:null,
       serviceType:String(current.service_type||''),
-      operationalStatus:String(current.reservation_status||link.reservation_status||'Vacant'),
+      operationalStatus:hidden?housekeepingActivity(current,link.reservation_status):String(current.reservation_status||link.reservation_status||'Vacant'),
       stripHold:String(current.strip_hold||''),
       roomNotes:String(current.notes||''),
       assignedTo:String(current.assigned_to||''),
