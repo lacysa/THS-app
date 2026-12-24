@@ -224,7 +224,7 @@ export default function ReservationsBoard({serviceDate,rows,canEdit=false,view:c
 
   return <div className="reservations-page">
     {!hideViewSwitch&&<div className="reservations-view-switch"><div><strong>Reservations workspace</strong><small>View synced stays or edit operational room status</small></div><div className="reservations-view-buttons"><button type="button" className={view==='overview'?'active':''} aria-pressed={view==='overview'} onClick={()=>changeView('overview')}>Overview</button>{canEdit&&<button type="button" className={view==='edit'?'active':''} aria-pressed={view==='edit'} onClick={()=>changeView('edit')}>Edit reservations</button>}</div></div>}
-    <section className="reservations-hero">
+    {!opsDayCards&&<section className="reservations-hero">
       <div>
         <div className="reservations-kicker">Front office operations</div>
         <h1>Reservations</h1>
@@ -235,7 +235,7 @@ export default function ReservationsBoard({serviceDate,rows,canEdit=false,view:c
         <label><CalendarDays size={16}/><input type="date" value={serviceDate} onChange={e=>setDate(e.target.value)}/></label>
         <button onClick={()=>setDate(addDay(serviceDate,1))} aria-label="Next day"><ChevronRight size={18}/></button>
       </div>
-    </section>
+    </section>}
 
     {view==='edit'&&canEdit&&<section className="reservations-edit-panel"><div className="reservations-edit-intro"><strong>Edit guest reservations</strong><span>Choose a reservation to update its guest details and innkeeper notes. Changes save without refreshing this page.</span></div><div className="reservations-edit-grid">{shown.flatMap(row=>[row.arriving,row.staying,row.departing,row.primary].filter((stay):stay is Stay=>Boolean(stay?.id)).filter((stay,index,all)=>all.findIndex(v=>v.id===stay.id)===index).map(stay=><div className="reservations-edit-item" key={row.roomId+stay.id}><div className="reservations-edit-room"><strong>{row.roomName}<LateCheckoutBadge time={row.lateCheckoutTime}/> · {stay.guest_name||'Guest'}</strong><small>{stay.arrival_date} to {stay.checkout_date}</small></div><button type="button" className="reservations-edit-block" onClick={()=>setReservationPanel(reservationPanel===stay.id?'':stay.id||'')}>{reservationPanel===stay.id?'Close editor':'Edit reservation'}</button>{reservationPanel===stay.id&&<div className="ths-reservation-guest-editor">
       {([['guest_name','Guest name'],['guest_phone','Phone number'],['door_code','Door code'],['rate_plan','Rate plan'],['check_in_time','Check-in time'],['products_raw','Packages / products'],['dietary_restrictions','Dietary restrictions'],['reason_for_visit','Reason for visit'],['guest_comments','Guest comments'],['innkeeper_notes','Innkeeper notes']] as Array<[keyof Stay,string]>).map(([field,label])=><label key={field}>{label}{['guest_comments','innkeeper_notes','products_raw'].includes(field)?<textarea value={stayField(stay,field)} onChange={e=>setReservationEdits(p=>({...p,[stay.id!]:{...p[stay.id!],[field]:e.target.value}}))}/>:<input value={stayField(stay,field)} onChange={e=>setReservationEdits(p=>({...p,[stay.id!]:{...p[stay.id!],[field]:e.target.value}}))}/>}</label>)}
